@@ -51,7 +51,7 @@ export default function SignIn() {
   };
 
   return (
-    <div className="flex flex-col lg:flex-row h-screen bg-white dark:bg-[#0B1120]">
+    <div className="flex flex-col lg:flex-row h-screen ">
       <LoadingSpinner loading={loading} />
 
       {/* Desktop wallpaper */}

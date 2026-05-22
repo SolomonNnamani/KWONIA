@@ -1,18 +1,33 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { toast } from "sonner";
 import Logo from "@/components/Logo";
 import axios from "axios";
 import AuthWallpaper from "@/components/AuthWallpaper";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 
 export default function OTPVerify() {
   const [otp, setOtp] = useState<string[]>(["", "", "", "", "", ""])
   const [loading, setLoading] = useState(false);
+  const searchParams = useSearchParams();
+  
   const inputs = useRef<(HTMLInputElement | null)[]>([])
   const router = useRouter();
+  const email = searchParams.get("email") || ""
+  const [cooldown, setCooldown] = useState(0);
+  const hasSentOTP = useRef(false)
+
+  //Send OTP immediately page loads
+ useEffect(() => {
+  console.log(process.env.NEXT_PUBLIC_API_URL)
+  if (email && !hasSentOTP.current) {
+    hasSentOTP.current = true
+    axios.post(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/send-otp`, { email })
+  }
+}, [email])
 
   const handleChange = (value: string, index: number) => {
     if (!/^\d*$/.test(value)) return // numbers only
@@ -53,7 +68,7 @@ export default function OTPVerify() {
 
     setLoading(true)
     try {
-      await axios.post("/api/auth/verify-otp", { otp: code })
+      await axios.post(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/verify-otp`, { otp: code, email, })
       toast.success("Email verified! Welcome to KAOWN 🎉")
       router.push("/onboarding")
     } catch (error) {
@@ -69,16 +84,29 @@ export default function OTPVerify() {
   }
 
   const onResend = async () => {
+    if (cooldown > 0) return
     try {
-      await axios.post("/api/auth/resend-otp")
-      toast.success("Code resent! Check your inbox 📬")
+    await axios.post(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/resend-otp`, { email })
+    toast.success("Code resent! Check your inbox 📬")
+    setCooldown(60)
+
+    const interval = setInterval(() => {
+      setCooldown((prev) => {
+        if (prev <= 1) {
+          clearInterval(interval)
+          return 0
+        }
+        return prev - 1
+      })
+    }, 1000)
+
     } catch {
       toast.error("Could not resend code")
     }
   }
 
   return (
-    <div className="flex flex-col lg:flex-row h-screen bg-white dark:bg-[#0B1120]">
+    <div className="flex flex-col lg:flex-row h-screen ">
       <LoadingSpinner loading={loading} />
 
       {/* Desktop wallpaper */}
@@ -90,7 +118,7 @@ export default function OTPVerify() {
       </div>
 
       {/* Form side */}
-      <div className="flex flex-col overflow-y-auto lg:w-1/2 px-6 py-10 lg:px-16">
+      <div className="flex flex-col justify-center h-full overflow-y-auto lg:w-1/2 px-6 py-10 lg:px-16">
 
         {/* Logo — mobile only */}
         <div className="flex justify-center mb-6 lg:hidden">
@@ -106,7 +134,7 @@ export default function OTPVerify() {
         </p>
 
         {/* OTP inputs */}
-        <div className="flex justify-center gap-3 mb-8" onPaste={handlePaste}>
+        <div className="flex justify-center gap-3 mb-8 mx-5 " onPaste={handlePaste}>
           {otp.map((digit, index) => (
             <input
               key={index}
@@ -117,7 +145,7 @@ export default function OTPVerify() {
               value={digit}
               onChange={(e) => handleChange(e.target.value, index)}
               onKeyDown={(e) => handleKeyDown(e, index)}
-              className={`w-12 h-14 text-center text-xl font-bold border-2 rounded-xl outline-none transition-colors dark:bg-transparent dark:text-white
+              className={`w-10 h-10 lg:w-12 lg:h-14  text-center text-xl font-bold border-2 rounded-xl outline-none transition-colors dark:bg-transparent dark:text-white
                 ${digit ? "border-purple-600" : "border-gray-300 dark:border-gray-700"}
                 focus:border-purple-500`}
             />
@@ -139,9 +167,10 @@ export default function OTPVerify() {
           <button
             type="button"
             onClick={onResend}
-            className="text-purple-600 font-medium hover:underline"
+            disabled={cooldown > 0}
+            className="text-purple-600 font-medium hover:underline disabled:opacity-50 disabled:no-underline"
           >
-            Resend
+            {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend"}
           </button>
         </p>
 

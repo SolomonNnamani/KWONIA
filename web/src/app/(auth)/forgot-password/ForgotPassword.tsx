@@ -44,7 +44,7 @@ export default function ForgotPassword() {
   };
 
   return (
-    <div className="flex flex-col lg:flex-row h-screen bg-white dark:bg-[#0B1120]">
+    <div className="flex flex-col lg:flex-row h-screen ">
       <LoadingSpinner loading={loading} />
 
       {/* Desktop wallpaper */}
@@ -56,7 +56,7 @@ export default function ForgotPassword() {
       </div>
 
       {/* Form side */}
-      <div className="flex flex-col justify-center overflow-y-auto lg:w-1/2 px-6 py-10 lg:px-16">
+      <div className="flex flex-col justify-center h-full overflow-y-auto lg:w-1/2 px-6 py-10 lg:px-16">
 
         {/* Logo — mobile only */}
         <div className="flex justify-center mb-6 lg:hidden">
