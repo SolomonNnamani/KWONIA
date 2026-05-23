@@ -10,6 +10,7 @@ import Link from "next/link";
 import axios from "axios";
 import AuthWallpaper from "@/components/AuthWallpaper";
 import LoadingSpinner from "@/components/LoadingSpinner";
+import { useRouter } from "next/navigation";
 
 
 const schema = z.object({
@@ -28,16 +29,23 @@ export default function SignIn() {
   } = useForm<FormData>({
     resolver: zodResolver(schema),
   });
+  const router = useRouter();
 
   const onSubmit = async (data: FormData) => {
     setLoading(true);
     try {
-      await axios.post("/api/auth/sign-in", {
+      const response = await axios.post( `${process.env.NEXT_PUBLIC_API_URL}/api/auth/sign-in`, {
         email: data.email,
         password: data.password,
       });
-      toast.success("Welcome back! 🎉");
-      // router.push("/home")
+      const user = response.data.data
+        if (!user.isVerified) {
+      router.push(`/otp-verify?email=${encodeURIComponent(data.email)}`)
+    } else if (!user.onboardingCompleted) {
+      router.push("/onboarding")
+    } else {
+      router.push("/home")
+    }
     } catch (error) {
       if (axios.isAxiosError(error)) {
         const message = error.response?.data?.message || "Something went wrong";

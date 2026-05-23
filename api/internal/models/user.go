@@ -15,4 +15,5 @@ type User struct {
 	IsVerified   bool      `db:"is_verified"`
 	CreatedAt    time.Time `db:"created_at"`
 	UpdatedAt    time.Time `db:"updated_at"`
+	OnboardingCompleted bool `db:"onboarding_completed"`
 }

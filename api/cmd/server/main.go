@@ -8,7 +8,10 @@ import (
 	"kaown-api/internal/handlers"
 	"kaown-api/internal/redis"
 	"log"
+	"time"
+	"kaown-api/internal/middleware"
 	"github.com/gofiber/fiber/v2/middleware/cors"
+	"github.com/gofiber/fiber/v2/middleware/limiter"
 )
 
 func main() {
@@ -25,6 +28,19 @@ func main() {
   AllowMethods: "GET, POST, PUT, DELETE",
 	}))
 
+	authLimiter := limiter.New(limiter.Config{
+    Max:        5,
+    Expiration: 10 * time.Minute,
+    KeyGenerator: func(c *fiber.Ctx) string {
+        return c.IP()
+    },
+    LimitReached: func(c *fiber.Ctx) error {
+        return c.Status(429).JSON(fiber.Map{
+            "success": false,
+            "message": "Too many attempts. Please wait 10 minutes and try again.",
+        })
+    },
+})
 
 	app.Get("/health", func(c *fiber.Ctx) error {
 		return c.JSON(fiber.Map{
@@ -37,10 +53,17 @@ func main() {
 
 	api := app.Group("/api")
 	authRoutes := api.Group("/auth")
-	authRoutes.Post("/sign-up", handlers.Signup)
-	authRoutes.Post("/send-otp", handlers.SendOTP)
-	authRoutes.Post("/resend-otp", handlers.SendOTP)//uses same code as Send OTP
-authRoutes.Post("/verify-otp", handlers.VerifyOTP)
+
+	//unprotected - no middleware
+	authRoutes.Post("/sign-up",authLimiter, handlers.Signup)
+	authRoutes.Post("/send-otp",authLimiter, handlers.SendOTP)
+	authRoutes.Post("/resend-otp", authLimiter, handlers.SendOTP)//uses same code as Send OTP
+authRoutes.Post("/verify-otp", authLimiter, handlers.VerifyOTP)
+authRoutes.Post("/sign-in",authLimiter, handlers.SignIn)
+authRoutes.Post("/refresh", handlers.RefreshToken)
+
+// protected — requires valid token
+//app.Get("/api/user/profile", middleware.Protected, handlers.GetProfile)
 
 	port := config.GetEnv("PORT")
 	log.Fatal(app.Listen(":" + port))

@@ -22,10 +22,14 @@ export default function OTPVerify() {
 
   //Send OTP immediately page loads
  useEffect(() => {
-  console.log(process.env.NEXT_PUBLIC_API_URL)
   if (email && !hasSentOTP.current) {
     hasSentOTP.current = true
     axios.post(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/send-otp`, { email })
+    .catch((error) => {
+      if(axios.isAxiosError(error) && error.response?.status === 429){
+        toast.error("Too many attempts. Please wait 10 minutes.")
+      }
+    })
   }
 }, [email])
 
