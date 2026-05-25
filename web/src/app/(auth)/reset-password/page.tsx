@@ -1,4 +1,7 @@
 import ResetPassword from "./ResetPassword";
+import {Suspense} from 'react'
+
+
 import { Metadata } from "next"
 export const metadata: Metadata = {
   title: "Reset Password — KAOWN",
@@ -7,8 +10,8 @@ export const metadata: Metadata = {
 
 export default function ResetPasswordPage() {
   return (
-    <div>
+    <Suspense>
       <ResetPassword />
-    </div>
+    </Suspense>
   );
 }

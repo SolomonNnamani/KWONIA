@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState,useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
@@ -10,7 +10,8 @@ import Link from "next/link";
 import axios from "axios";
 import AuthWallpaper from "@/components/AuthWallpaper";
 import LoadingSpinner from "@/components/LoadingSpinner";
-import { useRouter } from "next/navigation";
+import { useRouter,useSearchParams } from "next/navigation";
+import api from '@/lib/axios'
 
 
 const schema = z.object({
@@ -30,11 +31,22 @@ export default function SignIn() {
     resolver: zodResolver(schema),
   });
   const router = useRouter();
+  const searchParams = useSearchParams()
+
+  useEffect(() => {
+  const error = searchParams.get("error")
+  if (error === "email_exists") {
+    toast.error("This email is registered with a password. Sign in with your password or reset it.")
+  }
+  if (error === "google_failed") {
+    toast.error("Google sign in failed. Please try again.")
+  }
+}, [])
 
   const onSubmit = async (data: FormData) => {
     setLoading(true);
     try {
-      const response = await axios.post( `${process.env.NEXT_PUBLIC_API_URL}/api/auth/sign-in`, {
+      const response = await api.post( `/api/auth/sign-in`, {
         email: data.email,
         password: data.password,
       });
@@ -129,7 +141,7 @@ export default function SignIn() {
 
         <button
           type="button"
-          onClick={() => toast("Coming soon")}
+          onClick={() => window.location.href = `${process.env.NEXT_PUBLIC_API_URL}/api/auth/google`}
           className="w-full flex items-center justify-center gap-3 border border-gray-200 dark:border-gray-700 rounded-xl py-4 text-sm font-semibold tracking-widest text-gray-600 dark:text-gray-400 hover:border-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
         >
           <img

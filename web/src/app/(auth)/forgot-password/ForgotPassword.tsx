@@ -9,6 +9,7 @@ import FormInput from "@/components/Inputs";
 import Logo from "@/components/Logo";
 import Link from "next/link";
 import axios from "axios";
+import api from "@/lib/axios"
 import AuthWallpaper from "@/components/AuthWallpaper";
 import LoadingSpinner from "@/components/LoadingSpinner";
 
@@ -23,25 +24,41 @@ export default function ForgotPassword() {
   const { register, handleSubmit, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
   });
+  const [submitted, setSubmitted] = useState(false)
+const [cooldown, setCooldown] = useState(0)
 
-  const onSubmit = async (data: FormData) => {
-    setLoading(true);
-    try {
-      await axios.post("/api/auth/forgot-password", {
-        email: data.email,
-      });
-      toast.success("Reset link sent! Check your inbox 📬");
-    } catch (error) {
-      if (axios.isAxiosError(error)) {
-        const message = error.response?.data?.message || "Something went wrong";
-        toast.error(message);
-      } else {
-        toast.error("Something went wrong");
-      }
-    } finally {
-      setLoading(false);
+ const onSubmit = async (data: FormData) => {
+  setLoading(true)
+  try {
+    await api.post("/api/auth/forgot-password", {
+      email: data.email,
+    })
+    toast.success("If that email is registered with us, you'll get a reset link shortly. Check your inbox.")
+    setSubmitted(true)
+    setCooldown(60)
+
+    const interval = setInterval(() => {
+      setCooldown((prev) => {
+        if (prev <= 1) {
+          clearInterval(interval)
+          setSubmitted(false)
+          return 0
+        }
+        return prev - 1
+      })
+    }, 1000)
+
+  } catch (error) {
+    if (axios.isAxiosError(error)) {
+      const message = error.response?.data?.message || "Something went wrong"
+      toast.error(message)
+    } else {
+      toast.error("Something went wrong")
     }
-  };
+  } finally {
+    setLoading(false)
+  }
+}
 
   return (
     <div className="flex flex-col lg:flex-row h-screen ">
@@ -80,13 +97,13 @@ export default function ForgotPassword() {
             error={errors.email?.message}
           />
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full kaown-gradient disabled:opacity-50 text-white font-bold tracking-widest py-4 rounded-xl transition-colors mt-2"
-          >
-            SEND RESET LINK
-          </button>
+         <button
+  type="submit"
+  disabled={loading || submitted}
+  className="w-full kaown-gradient disabled:opacity-50 text-white font-bold tracking-widest py-4 rounded-xl transition-colors mt-2"
+>
+  {cooldown > 0 ? `Try again in ${cooldown}s` : "SEND RESET LINK"}
+</button>
         </form>
 
         <p className="text-center text-sm text-gray-500 mt-6">

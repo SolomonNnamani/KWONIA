@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState,useEffect} from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
@@ -13,8 +13,10 @@ import Link from "next/link";
 import PhoneInput from "react-phone-number-input";
 import "react-phone-number-input/style.css";
 import axios from "axios";
+import api from '@/lib/axios'
 import AuthWallpaper from "@/components/AuthWallpaper";
 import { MdLock } from "react-icons/md";
+import LoadingSpinner from "@/components/LoadingSpinner"
 
 export const schema = z
   .object({
@@ -69,12 +71,23 @@ export default function SignUp() {
     resolver: zodResolver(schema),
   });
   const router = useRouter();
+  const searchParams = useSearchParams()
+
+  useEffect(() => {
+  const error = searchParams.get("error")
+  if (error === "email_exists") {
+    toast.error("This email is registered with a password. Sign in with your password or reset it.")
+  }
+  if (error === "google_failed") {
+    toast.error("Google sign in failed. Please try again.")
+  }
+}, [])
 
   const onSubmit = async (data: FormData) => {
     setLoading(true);
     try {
-      await axios.post(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/auth/sign-up`,
+      await api.post(
+        `/api/auth/sign-up`,
         {
           fullName: data.fullName,
           username: data.username,
@@ -102,11 +115,7 @@ toast.success("Account created! Check your email for your OTP.");
   return (
     <div className="flex flex-col lg:flex-row h-screen ">
       {/**Animation spinner */}
-      {loading && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70">
-          <div className="w-14 h-14 rounded-full border-[3px] border-purple-500/20 border-t-purple-500 animate-spin" />
-        </div>
-      )}
+    <LoadingSpinner loading={loading} />
 
       {/**Flex 1 for desktop*/}
       <div className="hidden  lg:block lg:w-1/2">
@@ -248,7 +257,7 @@ toast.success("Account created! Check your email for your OTP.");
         {/**Google */}
         <button
           type="button"
-          onClick={() => toast("Coming soon")}
+          onClick={() => window.location.href = `${process.env.NEXT_PUBLIC_API_URL}/api/auth/google`}
           className="w-full flex items-center justify-center gap-3 border border-gray-200 dark:border-gray-700 rounded-xl py-4 text-sm font-semibold tracking-widest text-gray-600 dark:text-gray-400 hover:border-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
         >
           <img

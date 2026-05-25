@@ -3,6 +3,8 @@ package handlers
 import (
 	"context"
 	"fmt"
+
+	"log"
 	"strings"
 	"time"
 
@@ -226,8 +228,16 @@ func SignIn(c *fiber.Ctx) error {
 		})
 	}
 
+	// Google users have no password
+	if user.PasswordHash == nil {
+		return c.Status(401).JSON(fiber.Map{
+			"success": false,
+			"message": "This account uses Google sign in. Please continue with Google.",
+		})
+	}
+
 	//5. Check password
-	if !auth.CheckPassword(body.Password, user.PasswordHash) {
+	if !auth.CheckPassword(body.Password, *user.PasswordHash) {
 		return c.Status(401).JSON(fiber.Map{
 			"success": false,
 			"message": "Invalid email or password",
@@ -301,23 +311,20 @@ func SignIn(c *fiber.Ctx) error {
 
 }
 
-
-//REFRESH TOKEN ENDPOINT
- func RefreshToken(c *fiber.Ctx) error{
+// REFRESH TOKEN ENDPOINT
+func RefreshToken(c *fiber.Ctx) error {
 	// 1. Get refresh token from cookie
 	refreshToken := c.Cookies("refresh_token")
-	if refreshToken == ""{
+	if refreshToken == "" {
 		return c.Status(401).JSON(fiber.Map{
 			"success": false,
 			"message": "Unauthorized",
-
 		})
 	}
 
-
 	//2. Parse and validate refresh token
 	claims, err := auth.ParseToken(refreshToken)
-		if err != nil {
+	if err != nil {
 		return c.Status(401).JSON(fiber.Map{
 			"success": false,
 			"message": "Session expired. Please sign in again.",
@@ -327,7 +334,7 @@ func SignIn(c *fiber.Ctx) error {
 	//3. Check refresh token exists in Redis
 	key := "refresh:" + claims.UserID
 	stored, err := rdb.RedisClient.Get(context.Background(), key).Result()
-	if err != nil || stored != refreshToken{
+	if err != nil || stored != refreshToken {
 		return c.Status(401).JSON(fiber.Map{
 			"success": false,
 			"message": "Session expired. Please sign in again.",
@@ -336,13 +343,12 @@ func SignIn(c *fiber.Ctx) error {
 
 	//4. Generate new access token
 	accessToken, err := auth.GenerateAccessToken(claims.UserID, claims.Email)
-	if err != nil{
+	if err != nil {
 		return c.Status(500).JSON(fiber.Map{
 			"success": false,
 			"message": "Something went wrong",
 		})
 	}
-
 
 	// 5. Set new access token cookie
 	isProduction := config.GetEnv("APP_ENV") == "production"
@@ -355,30 +361,14 @@ func SignIn(c *fiber.Ctx) error {
 		MaxAge:   15 * 60,
 	})
 
-
 	return c.Status(200).JSON(fiber.Map{
 		"success": true,
 		"message": "Token refreshed",
 	})
 
+}
 
-
-
- }
-
-
-
-
-
-
-
-
-
-
-
-
-
-//FOR FORGOT PASSWORD
+// FOR FORGOT PASSWORD
 type ForgotPasswordRequest struct {
 	Email string `json:"email"`
 }
@@ -400,10 +390,8 @@ func ForgotPassword(c *fiber.Ctx) error {
 		})
 	}
 
-
 	//3. normaize email
 	body.Email = strings.ToLower(strings.TrimSpace(body.Email))
-
 
 	//4. Find user
 	var userID string
@@ -412,9 +400,9 @@ func ForgotPassword(c *fiber.Ctx) error {
 	).Scan(&userID)
 
 	if err != nil {
-		return c.Status(404).JSON(fiber.Map{
-			"success": false,
-			"message": "If an account exists, a password reset link has been sent.",
+		return c.Status(200).JSON(fiber.Map{
+			"success": true,
+			"message": "If an account exists with this email, a reset link has been sent.",
 		})
 	}
 
@@ -427,7 +415,7 @@ func ForgotPassword(c *fiber.Ctx) error {
 		})
 	}
 
-	//store token
+	//6. store token
 	key := "reset:" + resetToken
 	err = rdb.RedisClient.Set(context.Background(), key, userID, 10*time.Minute).Err()
 	if err != nil {
@@ -458,4 +446,186 @@ func ForgotPassword(c *fiber.Ctx) error {
 		"message": "Reset mail has been sent, check email.",
 	})
 
+}
+
+// FOR RESETPASSWORD
+type ResetPasswordRequest struct {
+	Token    string `json:"token"`
+	Password string `json:"password"`
+}
+
+func ResetPassword(c *fiber.Ctx) error {
+	log.Println("Reaching Reset-Password")
+	//1. Parse body
+	var body ResetPasswordRequest
+	if err := c.BodyParser(&body); err != nil {
+		return c.Status(400).JSON(fiber.Map{
+			"success": false,
+			"message": "Invalid request body",
+		})
+	}
+
+	//2. Validate
+
+	if body.Token == "" || body.Password == "" {
+		return c.Status(400).JSON(fiber.Map{
+			"success": false,
+			"message": "Token and password are required",
+		})
+	}
+
+	// 3. Get userID from Redis using token
+	key := "reset:" + body.Token
+	userID, err := rdb.RedisClient.Get(context.Background(), key).Result()
+	if err != nil {
+		return c.Status(400).JSON(fiber.Map{
+			"success": false,
+			"message": "Reset link is invalid or has expired",
+		})
+	}
+
+	// 4. Hash new password
+	hashedPassword, err := auth.HashPassword(body.Password)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{
+			"success": false,
+			"message": "Something went wrong",
+		})
+	}
+
+	// 5. Update password in DB
+	_, err = database.DB.Exec(context.Background(),
+		"UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2",
+		hashedPassword, userID,
+	)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{
+			"success": false,
+			"message": "Something went wrong",
+		})
+	}
+
+	//6. Delete reset token from Redis
+	rdb.RedisClient.Del(context.Background(), key)
+
+	// 7. Delete refresh token from Redis — force re-login
+	rdb.RedisClient.Del(context.Background(), "refresh:"+userID)
+
+	return c.Status(200).JSON(fiber.Map{
+		"success": true,
+		"message": "Password reset successful. Please sign in.",
+	})
+
+}
+
+func Logout(c *fiber.Ctx) error {
+	// 1. Get refresh token from cookie
+	refreshToken := c.Cookies("refresh_token")
+
+	if refreshToken != "" {
+		//2. Parse token to get userID
+		claims, err := auth.ParseToken(refreshToken)
+		if err == nil {
+			//3. Delete refresh token from Redis
+			rdb.RedisClient.Del(context.Background(), "refresh:"+claims.UserID)
+		}
+	}
+
+	// 4. Clear both cookies
+	isProduction := config.GetEnv("APP_ENV") == "production"
+
+	c.Cookie(&fiber.Cookie{
+		Name:     "access_token",
+		Value:    "",
+		HTTPOnly: true,
+		Secure:   isProduction,
+		SameSite: "Strict",
+		MaxAge:   -1,
+	})
+
+	c.Cookie(&fiber.Cookie{
+		Name:     "refresh_token",
+		Value:    "",
+		HTTPOnly: true,
+		Secure:   isProduction,
+		SameSite: "Strict",
+		MaxAge:   -1,
+	})
+
+	return c.Status(200).JSON(fiber.Map{
+		"success": true,
+		"message": "Logged out successfully",
+	})
+
+}
+
+
+//Paste in frontend when ready
+/*
+const handleLogout = async () => {
+  try {
+    await api.post("/api/auth/logout")
+    window.location.href = "/sign-in"
+  } catch {
+    window.location.href = "/sign-in"
+  }
+}
+  */
+
+
+
+  //Set Username for google
+
+
+  type SetUsernameRequest struct {
+	Username string `json:"username"`
+}
+
+func SetUsername(c *fiber.Ctx) error {
+	userID := c.Locals("userID").(string)
+
+	var body SetUsernameRequest
+	if err := c.BodyParser(&body); err != nil {
+		return c.Status(400).JSON(fiber.Map{
+			"success": false,
+			"message": "Invalid request body",
+		})
+	}
+
+	if body.Username == "" {
+		return c.Status(400).JSON(fiber.Map{
+			"success": false,
+			"message": "Username is required",
+		})
+	}
+
+	// Check username taken
+	var existingID string
+	err := database.DB.QueryRow(context.Background(),
+		"SELECT id FROM users WHERE username = $1", body.Username,
+	).Scan(&existingID)
+
+	if err == nil {
+		return c.Status(409).JSON(fiber.Map{
+			"success": false,
+			"message": "Username already taken",
+		})
+	}
+
+	// Update username
+	_, err = database.DB.Exec(context.Background(),
+		"UPDATE users SET username = $1, username_set = true, updated_at = NOW() WHERE id = $2",
+		body.Username, userID,
+	)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{
+			"success": false,
+			"message": "Something went wrong",
+		})
+	}
+
+	return c.Status(200).JSON(fiber.Map{
+		"success": true,
+		"message": "Username set successfully",
+	})
 }

@@ -22,25 +22,26 @@ func main() {
 	app := fiber.New()
 
 	//CoRs must be first
-		app.Use(cors.New(cors.Config{
-		AllowOrigins: config.GetEnv("FRONTEND_URL"),
-  AllowHeaders: "Origin, Content-Type, Accept",
-  AllowMethods: "GET, POST, PUT, DELETE",
+	app.Use(cors.New(cors.Config{
+		AllowOrigins:     config.GetEnv("FRONTEND_URL"),
+		AllowHeaders:     "Origin, Content-Type, Accept",
+		AllowMethods:     "GET, POST, PUT, DELETE",
+		AllowCredentials: true,
 	}))
 
 	authLimiter := limiter.New(limiter.Config{
-    Max:        5,
-    Expiration: 10 * time.Minute,
-    KeyGenerator: func(c *fiber.Ctx) string {
-        return c.IP()
-    },
-    LimitReached: func(c *fiber.Ctx) error {
-        return c.Status(429).JSON(fiber.Map{
-            "success": false,
-            "message": "Too many attempts. Please wait 10 minutes and try again.",
-        })
-    },
-})
+		Max:        5,
+		Expiration: 10 * time.Minute,
+		KeyGenerator: func(c *fiber.Ctx) string {
+			return c.IP()
+		},
+		LimitReached: func(c *fiber.Ctx) error {
+			return c.Status(429).JSON(fiber.Map{
+				"success": false,
+				"message": "Too many attempts. Please wait 10 minutes and try again.",
+			})
+		},
+	})
 
 	app.Get("/health", func(c *fiber.Ctx) error {
 		return c.JSON(fiber.Map{
@@ -49,21 +50,25 @@ func main() {
 		})
 	})
 
-
-
 	api := app.Group("/api")
 	authRoutes := api.Group("/auth")
 
 	//unprotected - no middleware
-	authRoutes.Post("/sign-up",authLimiter, handlers.Signup)
-	authRoutes.Post("/send-otp",authLimiter, handlers.SendOTP)
-	authRoutes.Post("/resend-otp", authLimiter, handlers.SendOTP)//uses same code as Send OTP
-authRoutes.Post("/verify-otp", authLimiter, handlers.VerifyOTP)
-authRoutes.Post("/sign-in",authLimiter, handlers.SignIn)
-authRoutes.Post("/refresh", handlers.RefreshToken)
+	authRoutes.Post("/sign-up", authLimiter, handlers.Signup)
+	authRoutes.Post("/send-otp", authLimiter, handlers.SendOTP)
+	authRoutes.Post("/resend-otp", authLimiter, handlers.SendOTP) //uses same code as Send OTP
+	authRoutes.Post("/verify-otp", authLimiter, handlers.VerifyOTP)
+	authRoutes.Post("/sign-in", authLimiter, handlers.SignIn)
+	authRoutes.Post("/forgot-password", authLimiter, handlers.ForgotPassword)
+	authRoutes.Post("/reset-password", authLimiter, handlers.ResetPassword)
+	authRoutes.Post("/refresh", handlers.RefreshToken)
+	authRoutes.Get("/google", handlers.GoogleLogin)
+authRoutes.Get("/google/callback", handlers.GoogleCallback)
 
-// protected — requires valid token
-//app.Get("/api/user/profile", middleware.Protected, handlers.GetProfile)
+	// protected — requires valid token
+	authRoutes.Post("/logout", middleware.Protected, handlers.Logout)
+	authRoutes.Post("/set-username", middleware.Protected, handlers.SetUsername) 
+	//app.Get("/api/user/profile", middleware.Protected, handlers.GetProfile)
 
 	port := config.GetEnv("PORT")
 	log.Fatal(app.Listen(":" + port))

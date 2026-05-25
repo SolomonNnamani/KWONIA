@@ -60,3 +60,16 @@ input::-webkit-credentials-auto-fill-button {
 button{
   cursor:pointer;
 }
+
+
+/**for toast */
+
+.kaown-toast {
+  font-size: 14px !important;
+}
+
+@media (max-width: 768px) {
+  .kaown-toast {
+    font-size: 11px !important;
+  }
+}

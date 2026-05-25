@@ -36,20 +36,21 @@ export default function RootLayout({
   return (
     <html lang="en" className={`dar ${poppins.variable} ${epilogue.variable} ${workSans.variable}`}>
       <body className=" overflow-hidden dark:bg-[#0B1120] ">{children}
-        <Toaster position="top-center"
+       <Toaster
+  position="top-center"
   richColors
   toastOptions={{
+    className: "kaown-toast",
     style: {
-      fontFamily: 'DM Sans, sans-serif',
-      borderRadius: '12px',
-      fontSize: '14px',
-      fontWeight: '500',
+      fontFamily: "DM Sans, sans-serif",
+      borderRadius: "12px",
+      fontWeight: "500",
     },
     classNames: {
-      success: 'border-l-4 border-green-500',
-      error: 'border-l-4 border-red-500',
-      info: 'border-l-4 border-purple-500',
-    }
+      success: "border-l-4 border-green-500",
+      error: "border-l-4 border-red-500",
+      info: "border-l-4 border-purple-500",
+    },
   }}
 />
       </body>

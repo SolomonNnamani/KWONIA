@@ -10,7 +10,8 @@ import Logo from "@/components/Logo";
 import axios from "axios";
 import AuthWallpaper from "@/components/AuthWallpaper";
 import LoadingSpinner from "@/components/LoadingSpinner";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import api from "@/lib/axios"
 
 const schema = z
   .object({
@@ -36,13 +37,20 @@ export default function ResetPassword() {
   const { register, handleSubmit, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
   });
+  const searchParams = useSearchParams()
+  const token = searchParams.get("token") || ""
+  if (!token) {
+  toast.error("Invalid or expired reset link")
+  router.push("/forgot-password")
+  return
+}
 
   const onSubmit = async (data: FormData) => {
     setLoading(true);
     try {
-      await axios.post("/api/auth/reset-password", {
+      await api.post("/api/auth/reset-password", {
         password: data.password,
-        // token will come from URL params when backend is ready
+        token
       });
       toast.success("Password reset successful! 🎉");
       router.push("/sign-in");

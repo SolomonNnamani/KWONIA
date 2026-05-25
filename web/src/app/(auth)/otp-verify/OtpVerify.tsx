@@ -8,6 +8,7 @@ import AuthWallpaper from "@/components/AuthWallpaper";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { useRouter } from "next/navigation";
 import { useSearchParams } from "next/navigation";
+import api from "@/lib/axios"
 
 export default function OTPVerify() {
   const [otp, setOtp] = useState<string[]>(["", "", "", "", "", ""])
@@ -24,7 +25,7 @@ export default function OTPVerify() {
  useEffect(() => {
   if (email && !hasSentOTP.current) {
     hasSentOTP.current = true
-    axios.post(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/send-otp`, { email })
+    api.post(`/api/auth/send-otp`, { email })
     .catch((error) => {
       if(axios.isAxiosError(error) && error.response?.status === 429){
         toast.error("Too many attempts. Please wait 10 minutes.")
@@ -72,7 +73,7 @@ export default function OTPVerify() {
 
     setLoading(true)
     try {
-      await axios.post(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/verify-otp`, { otp: code, email, })
+      await api.post(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/verify-otp`, { otp: code, email, })
       toast.success("Email verified! Welcome to KAOWN 🎉")
       router.push("/onboarding")
     } catch (error) {
