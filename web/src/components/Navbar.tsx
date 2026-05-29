@@ -7,7 +7,6 @@ import { MdHome, MdStorefront, MdHistory } from "react-icons/md";
 import { HiNewspaper, HiOutlineUserGroup } from "react-icons/hi";
 import {
   IoGameControllerOutline,
-  IoFlameOutline,
   IoChatbubbleOutline,
   IoSettingsOutline,
   IoHelpCircleOutline,
@@ -17,20 +16,10 @@ import { RiUserLine } from "react-icons/ri";
 import { FaCrown } from "react-icons/fa";
 import Logo from "./Logo";
 import { FaRegBell } from "react-icons/fa";
+import { useUserStore } from "@/store/useUserStore";
 
 // ── Dummy user (swap with API/Zustand later) ──────────────────────────────────
-const dummyUser = {
-  username: "Biggest Wiz",
-  rank: "ROOKIE",
-  avatar: null as string | null,
-  getkoin: 4500,
-  followers: 1200,
-  following: 850,
-  isOnline: true,
-  is_premium: false,
-  unread_chats: 3, // from API
-  notifications: 5, // from API
-};
+const user = useUserStore()
 
 // ── Nav arrays ────────────────────────────────────────────────────────────────
 const floatingNavbar = [
@@ -51,13 +40,13 @@ const coreNav = [
 
 const youNav = [
   { icon: <RiUserLine />, link: "/profile", label: "Profile" },
-  { icon: <IoFlameOutline />, link: "/streaks", label: "Streaks" },
-  { icon: <MdHistory />, link: "/history", label: "History" },
+ 
+  { icon: <MdHistory />, link: "/match-history", label: "Match History" },
 ];
 
 const socialNav = [
-  { icon: <IoChatbubbleOutline />, link: "/chats", label: "Chats" },
-  { icon: <HiOutlineUserGroup />, link: "/referrals", label: "Referrals" },
+  { icon: <IoChatbubbleOutline />, link: "/community", label: "Community" },
+  { icon: <HiOutlineUserGroup />, link: "/invite-friends", label: "Invite Friends" },
 ];
 
 const bottomNav = [
@@ -160,17 +149,13 @@ function SidebarContent({
   );
 
   return (
-    <div className="flex flex-col h-full min-h-0">
-      {/* Logo row */}
-      <div className="flex items-center justify-between h-12 px-4 shrink-0">
-        <Logo className="text-base " />
-        {!collapsed && <NotificationBell count={dummyUser.notifications} />}
-      </div>
+    <div className="flex flex-col h-full min-h-0 ">
+    
 
       {/* Profile block — desktop / drawer only */}
       {!collapsed && (
         <div
-          className="mx-3 mb-4 rounded-2xl dark:bg-white/4 bg-black/4
+          className="mx-3 mb-4 mt-4 rounded-2xl dark:bg-white/4 bg-black/4
           border dark:border-white/5 border-black/5 p-4"
         >
           <div
@@ -193,7 +178,7 @@ function SidebarContent({
               />
             )}
           </div>
-          <div className="flex items-center gap-2 mb-0.5 flex-wrap">
+          <div className="flex items-center gap-2 mb-3 flex-wrap">
             <span className="font-bold text-xs dark:text-white text-[#0B1120]">
               {dummyUser.username}
             </span>
@@ -204,9 +189,7 @@ function SidebarContent({
               {dummyUser.rank}
             </span>
           </div>
-          <p className="text-[11px] font-bold text-amber-400 mb-3">
-            {dummyUser.getkoin.toLocaleString()} GK
-          </p>
+          
           <div className="flex gap-4 pt-3 border-t dark:border-white/5 border-black/5">
             <div className="flex gap-1 items-center">
               <span className="text-xs font-bold dark:text-white text-[#0B1120]">
@@ -255,7 +238,7 @@ function SidebarContent({
       )}
 
       {/* Nav */}
-      <nav className="flex-1 overflow-y-auto px-2 space-y-0.5 min-h-0 scrollbar-none ">
+      <nav className="lg:h-49 overflow-y-auto px-2 space-y-0.5 min-h-0 scrollbar-none ">
         {label("Menu")}
         {collapsed && divider}
         {coreNav.map((item, i) => (
@@ -363,7 +346,7 @@ function SidebarContent({
       {/* Premium CTA - always pinned at bottom */}
       {!collapsed && !dummyUser.is_premium && (
         <div
-          className="mx-3 mb-3 mt-2 rounded-xl px-3 py-2.5 relative overflow-hidden shrink-0"
+          className="mx-3 mb-3 mt-2  rounded-xl px-3 py-2.5 relative overflow-hidden shrink-0"
           style={{
             background: "linear-gradient(135deg, #6C22D4 0%, #40008c 100%)",
           }}
@@ -418,44 +401,42 @@ export default function Navbar() {
   return (
     <>
       {/* ── MOBILE HEADER ── */}
-      <header
-        className="sm:hidden fixed top-0 left-0 right-0 z-40 h-14
-        dark:bg-[#0B1120]/95 bg-white/95 backdrop-blur-md
-        border-b dark:border-white/5 border-black/5
-        flex items-center justify-between px-4"
-      >
-        {/* Avatar — opens drawer */}
-        <button
-          onClick={() => setDrawerOpen(true)}
-          className="relative w-9 h-9 rounded-full  ring-2 ring-[#6C22D4]/70 shrink-0"
-        >
-          {dummyUser.avatar ? (
-            <img
-              src={dummyUser.avatar}
-              alt="avatar"
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <AvatarFallback />
-          )}
-          {dummyUser.isOnline && (
-            <span
-              className="absolute bottom-0 -right-0.5 w-3 h-3 rounded-full bg-emerald-400
-              border-2 dark:border-[#0B1120] border-white"
-            />
-          )}
-        </button>
+     <header className="fixed top-0 left-0 right-0 z-50 h-14
+  dark:bg-[#0B1120]/95 bg-white/95 backdrop-blur-md
+  border-b dark:border-white/5 border-black/5
+  flex items-center justify-between px-4">
 
-        {/* Brand logo */}
-        <Logo />
+  <Logo className="text-lg md:text-xl" />
 
-        {/* Notifications */}
-        <NotificationBell count={totalNotifications} />
-      </header>
+  <div className="flex items-center gap-3">
+    <NotificationBell count={totalNotifications} />
+
+    <div className="flex items-center gap-1.5 px-1.5 py-1.5 rounded-xl
+      dark:bg-white/5 bg-black/5
+      border dark:border-white/8 border-black/8">
+      <span className="text-xs">🪙</span>
+      <span className="text-[11px] font-bold text-amber-400">
+        {dummyUser.getkoin.toLocaleString()} GK
+      </span>
+    </div>
+
+    <button
+      onClick={() => setDrawerOpen(true)}
+      className="relative w-6 h-6 md:w-8 md:h-8 rounded-full ring-2 ring-[#6C22D4]/70 shrink-0">
+      {dummyUser.avatar
+        ? <img src={dummyUser.avatar} alt="avatar" className="w-full h-full object-cover" />
+        : <AvatarFallback />}
+      {dummyUser.isOnline && (
+        <span className="absolute z-10 bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-400
+          border-2 dark:border-[#0B1120] border-white" />
+      )}
+    </button>
+  </div>
+</header>
 
       {/* ── SIDEBAR tablet (sm, icon-only) ── */}
       <div
-        className="hidden sm:flex lg:hidden flex-col fixed left-0 top-0 h-screen z-40
+        className="hidden sm:flex lg:hidden flex-col fixed left-0 top-14 h-screen z-40
         w-17 dark:bg-[#0B1120] bg-gray-50
         border-r dark:border-white/5 border-black/8 overflow-hidden"
       >
@@ -464,7 +445,7 @@ export default function Navbar() {
 
       {/* ── SIDEBAR desktop (lg, full) ── */}
       <div
-        className="hidden lg:flex flex-col fixed left-0 top-0 h-screen z-40
+        className="hidden lg:flex flex-col fixed left-0 top-14 h-screen z-40
         w-[256px] dark:bg-[#0B1120] bg-gray-50
         border-r dark:border-white/5 border-black/8 overflow-hidden"
       >
@@ -518,7 +499,7 @@ export default function Navbar() {
             <Link
               key={i}
               href={item.link}
-              className={`flex flex-col items-center justify-center gap-0.5 w-[60px] h-12 rounded-xl
+              className={`flex flex-col items-center justify-center gap-0.5 w-15 h-12 rounded-xl
                 transition-all duration-150 active:scale-95
                 ${active ? "dark:text-white text-[#6C22D4]" : "dark:text-white/35 text-black/35"}`}
             >
