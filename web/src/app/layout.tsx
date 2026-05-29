@@ -34,8 +34,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`dar ${poppins.variable} ${epilogue.variable} ${workSans.variable}`}>
-      <body className=" overflow-hidden dark:bg-[#0B1120] ">{children}
+    <html lang="en" className={`dark ${poppins.variable} ${epilogue.variable} ${workSans.variable}`}>
+      <body className=" overflow-hidden dark:bg-[#0B1120] dark:text-white ">{children}
        <Toaster
   position="top-center"
   richColors

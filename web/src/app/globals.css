@@ -1,16 +1,20 @@
 @import "tailwindcss";
 
-
 body {
-  font-family: 'Poppins', sans-serif;
+  font-family: "Poppins", sans-serif;
 }
 
-h1, h2, h3, h4, h5, h6 {
-  font-family: 'Epilogue', sans-serif;
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: "Epilogue", sans-serif;
 }
 
 button {
-  font-family: 'Work Sans', sans-serif;
+  font-family: "Work Sans", sans-serif;
 }
 
 /**For dark mode*/
@@ -18,12 +22,11 @@ button {
 
 /**Auth gradient*/
 .kaown-gradient {
-            background: linear-gradient(135deg, #6C22D4 0%, #40008c 100%);
-            
-        }
+  background: linear-gradient(135deg, #6c22d4 0%, #40008c 100%);
+}
 
-        /**For phone input in auth*/
-        .PhoneInput {
+/**For phone input in auth*/
+.PhoneInput {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -57,10 +60,9 @@ input::-webkit-credentials-auto-fill-button {
 }
 
 /**General button*/
-button{
-  cursor:pointer;
+button {
+  cursor: pointer;
 }
-
 
 /**for toast */
 
