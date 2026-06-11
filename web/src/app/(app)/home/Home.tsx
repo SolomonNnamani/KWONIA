@@ -1,9 +1,23 @@
 "use client"
 
+
+
+
+
 export default function Home(){
     return(
         <div>
-            Home
+           
+
+
+{/**Hero section */}
+                <div>
+                    Home
+
+                </div>
+
+
+            
         </div>
     )
 }

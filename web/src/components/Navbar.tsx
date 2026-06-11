@@ -19,7 +19,7 @@ import { FaRegBell } from "react-icons/fa";
 import { useUserStore } from "@/store/useUserStore";
 
 // ── Dummy user (swap with API/Zustand later) ──────────────────────────────────
-const user = useUserStore()
+
 
 // ── Nav arrays ────────────────────────────────────────────────────────────────
 const floatingNavbar = [
@@ -115,6 +115,7 @@ function SidebarContent({
   const pathname = usePathname();
   const isActive = (link: string) => pathname === link;
   const [loggingOut, setLoggingOut] = useState(false);
+  const user = useUserStore()
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -162,16 +163,16 @@ function SidebarContent({
             className="relative w-12 h-12 rounded-full mb-3
             ring-2 ring-[#6C22D4]/70 ring-offset-2 dark:ring-offset-[#0B1120] ring-offset-gray-50"
           >
-            {dummyUser.avatar ? (
+            {user.avatar ? (
               <img
-                src={dummyUser.avatar}
+                src={user.avatar}
                 alt="avatar"
                 className="w-full h-full object-cover rounded-full"
               />
             ) : (
               <AvatarFallback />
             )}
-            {dummyUser.isOnline && (
+            {user.isOnline && (
               <span
                 className="absolute bottom-0.5 -right-0.5 z-10 w-3 h-3 rounded-full bg-emerald-400
                 border-2 dark:border-[#0B1120] border-gray-50"
@@ -180,20 +181,20 @@ function SidebarContent({
           </div>
           <div className="flex items-center gap-2 mb-3 flex-wrap">
             <span className="font-bold text-xs dark:text-white text-[#0B1120]">
-              {dummyUser.username}
+              {user.username}
             </span>
             <span
               className="text-[7px] font-bold tracking-widest px-1.5 py-0.5 rounded
               dark:bg-white/10 bg-black/8 dark:text-white/50 text-black/50"
             >
-              {dummyUser.rank}
+              {user.rank}
             </span>
           </div>
           
           <div className="flex gap-4 pt-3 border-t dark:border-white/5 border-black/5">
             <div className="flex gap-1 items-center">
               <span className="text-xs font-bold dark:text-white text-[#0B1120]">
-                {formatCount(dummyUser.followers)}
+                {formatCount(user.followers)}
               </span>
               <span className="text-[10px] dark:text-white/40 text-black/40">
                 Followers
@@ -201,7 +202,7 @@ function SidebarContent({
             </div>
             <div className="flex items-center gap-1">
               <span className="text-xs font-bold dark:text-white text-[#0B1120]">
-                {formatCount(dummyUser.following)}
+                {formatCount(user.following)}
               </span>
               <span className="text-[10px] dark:text-white/40 text-black/40">
                 Following
@@ -218,16 +219,16 @@ function SidebarContent({
             className="relative w-9 h-9 rounded-full overflow-hidden ring-2 ring-[#6C22D4]/70 cursor-pointer"
             onClick={onClose}
           >
-            {dummyUser.avatar ? (
+            {user.avatar ? (
               <img
-                src={dummyUser.avatar}
+                src={user.avatar}
                 alt="avatar"
                 className="w-full h-full object-cover"
               />
             ) : (
               <AvatarFallback />
             )}
-            {dummyUser.isOnline && (
+            {user.isOnline && (
               <span
                 className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-400
                 border-2 dark:border-[#0B1120] border-gray-50"
@@ -288,7 +289,7 @@ function SidebarContent({
                 <span className="text-xs font-medium">{item.label}</span>
               )}
             </Link>
-            {item.link === "/chats" && dummyUser.unread_chats > 0 && (
+            {item.link === "/chats" && user.unreadChats > 0 && (
               <span
                 className="absolute top-2 left-5 w-3 h-3 rounded-full text-[6px] font-bold text-white flex items-center justify-center pointer-events-none"
                 style={{
@@ -296,7 +297,7 @@ function SidebarContent({
                     "linear-gradient(135deg, #6C22D4 0%, #40008c 100%)",
                 }}
               >
-                {dummyUser.unread_chats > 9 ? "9+" : dummyUser.unread_chats}
+                {user.unreadChats > 9 ? "9+" : user.unreadChats}
               </span>
             )}
           </div>
@@ -344,7 +345,7 @@ function SidebarContent({
       <div className="mx-4 my-2 border-t dark:border-white/5 border-black/5" />
 
       {/* Premium CTA - always pinned at bottom */}
-      {!collapsed && !dummyUser.is_premium && (
+      {!collapsed && !user.isPremium && (
         <div
           className="mx-3 mb-3 mt-2  rounded-xl px-3 py-2.5 relative overflow-hidden shrink-0"
           style={{
@@ -379,6 +380,7 @@ export default function Navbar() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
+  const user = useUserStore()
 
   // Close on outside click
   useEffect(() => {
@@ -396,7 +398,7 @@ export default function Navbar() {
     setDrawerOpen(false);
   }, [pathname]);
 
-  const totalNotifications = dummyUser.notifications + dummyUser.unread_chats;
+  const totalNotifications = user.notifications + user.unreadChats;
 
   return (
     <>
@@ -416,17 +418,17 @@ export default function Navbar() {
       border dark:border-white/8 border-black/8">
       <span className="text-xs">🪙</span>
       <span className="text-[11px] font-bold text-amber-400">
-        {dummyUser.getkoin.toLocaleString()} GK
+        {user.getkoin.toLocaleString()} GK
       </span>
     </div>
 
     <button
       onClick={() => setDrawerOpen(true)}
       className="relative w-6 h-6 md:w-8 md:h-8 rounded-full ring-2 ring-[#6C22D4]/70 shrink-0">
-      {dummyUser.avatar
-        ? <img src={dummyUser.avatar} alt="avatar" className="w-full h-full object-cover" />
+      {user.avatar
+        ? <img src={user.avatar} alt="avatar" className="w-full h-full object-cover" />
         : <AvatarFallback />}
-      {dummyUser.isOnline && (
+      {user.isOnline && (
         <span className="absolute z-10 bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-400
           border-2 dark:border-[#0B1120] border-white" />
       )}
