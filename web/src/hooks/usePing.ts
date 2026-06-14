@@ -9,7 +9,7 @@ export const usePing = () => {
     const ping = async () => {
       const start = Date.now();
       try {
-        await api.get("/api/ping");
+       await api.get("/api/ping");
         setMs(Date.now() - start);
       } catch {
         setMs(null);

@@ -403,10 +403,10 @@ export default function Navbar() {
   return (
     <>
       {/* ── MOBILE HEADER ── */}
-     <header className="fixed top-0 left-0 right-0 z-50 h-14
+     <header className="fixed top-0 left-0 right-0 z-40 h-14
   dark:bg-[#0B1120]/95 bg-white/95 backdrop-blur-md
   border-b dark:border-white/5 border-black/5
-  flex items-center justify-between px-4">
+  flex items-center justify-between px-4 overflow">
 
   <Logo className="text-lg md:text-xl" />
 

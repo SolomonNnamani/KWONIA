@@ -68,6 +68,8 @@ authRoutes.Get("/google/callback", handlers.GoogleCallback)
 	// protected — requires valid token
 	authRoutes.Post("/logout", middleware.Protected, handlers.Logout)
 	authRoutes.Post("/set-username", middleware.Protected, handlers.SetUsername) 
+	api.Get("/ping",handlers.Ping) 
+
 	//app.Get("/api/user/profile", middleware.Protected, handlers.GetProfile)
 
 	port := config.GetEnv("PORT")
