@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function HomePage() {
   return (
-    <div className="mb-180">
+    <div className="">
       <Play />
     </div>
   );
