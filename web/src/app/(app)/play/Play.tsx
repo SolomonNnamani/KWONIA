@@ -4,7 +4,7 @@ import { usePing } from "@/hooks/usePing";
 import Image from "next/image";
 import { motion } from "motion/react";
 import Modal from "./Modal";
-import { useMatchStore } from "@/store/matchStore";
+import { useMatchStore } from "@/store/play/matchStore";
 import api from "@/lib/axios";
 
 export default function Play() {

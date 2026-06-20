@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description: "Choose your format, pick your stakes, and find a match.",
 }
 
-export default function HomePage() {
+export default function PlayPage() {
   return (
     <div className="">
       <Play />

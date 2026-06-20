@@ -1,11 +1,13 @@
-"use client"
+"use client";
 
-import { motion, AnimatePresence } from "motion/react"
-import { IoClose } from "react-icons/io5"
-import { FaUser, FaUserFriends, FaUsers } from "react-icons/fa"
-import { HiLightningBolt } from "react-icons/hi"
-import { useMatchStore } from "@/store/matchStore"
-import type { FormatKey } from "@/store/matchStore"
+import { motion, AnimatePresence } from "motion/react";
+import { IoClose } from "react-icons/io5";
+import { FaUser, FaUserFriends, FaUsers } from "react-icons/fa";
+import { HiLightningBolt } from "react-icons/hi";
+import { useMatchStore } from "@/store/play/matchStore";
+import type { FormatKey } from "@/store/play/matchStore";
+import { useRouter } from "next/navigation";
+import { useQueueStore } from "@/store/play/queueStore";
 
 // ─── Icon Map (icons can't be stored in Zustand — JSX isn't serializable) ────
 
@@ -13,46 +15,52 @@ const iconMap = {
   FaUser: <FaUser />,
   FaUserFriends: <FaUserFriends />,
   FaUsers: <FaUsers />,
-}
+};
 
 // ─── Prize Calculator ─────────────────────────────────────────────────────────
 
-function getPrizePool(gk: number, platformFee: number, playerCount: number): number {
-  const totalPot = gk * playerCount
-  const prizePool = Math.floor(totalPot * (1 - platformFee))
-  return prizePool
+function getPrizePool(
+  gk: number,
+  platformFee: number,
+  playerCount: number,
+): number {
+  const totalPot = gk * playerCount;
+  const prizePool = Math.floor(totalPot * (1 - platformFee));
+  return prizePool;
 }
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 
 interface ModalProps {
-  format: FormatKey
-  onClose: () => void
+  format: FormatKey;
+  onClose: () => void;
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export default function Modal({ format, onClose }: ModalProps) {
+  const router = useRouter();
+
   // Pull everything from store
+  const { startQueue } = useQueueStore();
   const {
     isLoading,
     error,
     entryTiers,
     formatInfo,
     selectedTierIndex,
-    setSelectedTierIndex
+    setSelectedTierIndex,
+  } = useMatchStore();
 
-  } = useMatchStore()
-  
-
-  const tiers = entryTiers[format]
-  const info = formatInfo[format]
-  const selectedTier = selectedTierIndex !== null ? tiers[selectedTierIndex] : null
+  const tiers = entryTiers[format];
+  const info = formatInfo[format];
+  const selectedTier =
+    selectedTierIndex !== null ? tiers[selectedTierIndex] : null;
   const prizePool = selectedTier
     ? getPrizePool(selectedTier.gk, selectedTier.platformFee, info.playerCount)
-    : null
+    : null;
 
-    /* useEffect(() => {
+  /* useEffect(() => {
     const fetchModalData = async () => {
       setIsLoading(true)
       try {
@@ -67,6 +75,17 @@ export default function Modal({ format, onClose }: ModalProps) {
 
     fetchModalData()
   }, [format, setEntryTiers, setIsLoading, setError]) */
+
+  const handlePrimaryAction = async () => {
+    if (!selectedTier) return;
+
+    if (info.isTeam) {
+      // create lobby later
+    } else {
+      startQueue(format, selectedTier.gk);
+      onClose();
+    }
+  };
 
   return (
     <AnimatePresence>
@@ -121,8 +140,12 @@ export default function Modal({ format, onClose }: ModalProps) {
         {/* Entry Tiers */}
         <div className="space-y-2 mb-4">
           {tiers.map((tier, i) => {
-            const isSelected = selectedTierIndex === i
-            const tierPrize = getPrizePool(tier.gk, tier.platformFee, info.playerCount)
+            const isSelected = selectedTierIndex === i;
+            const tierPrize = getPrizePool(
+              tier.gk,
+              tier.platformFee,
+              info.playerCount,
+            );
 
             return (
               <motion.button
@@ -137,16 +160,22 @@ export default function Modal({ format, onClose }: ModalProps) {
               >
                 {/* Left: GK badge + amount */}
                 <div className="flex items-center gap-3">
-                  <span className={`text-[9px] sm:text-[10px] font-extrabold px-2 py-1 rounded-md tracking-wider ${
-                    isSelected
-                      ? "bg-purple-600 text-white"
-                      : "bg-gray-200 dark:bg-white/10 text-gray-500 dark:text-white/50"
-                  }`}>
+                  <span
+                    className={`text-[9px] sm:text-[10px] font-extrabold px-2 py-1 rounded-md tracking-wider ${
+                      isSelected
+                        ? "bg-purple-600 text-white"
+                        : "bg-gray-200 dark:bg-white/10 text-gray-500 dark:text-white/50"
+                    }`}
+                  >
                     GK
                   </span>
-                  <span className={`font-bold text-xs sm:text-sm ${
-                    isSelected ? "text-gray-900 dark:text-white" : "text-gray-600 dark:text-white/70"
-                  }`}>
+                  <span
+                    className={`font-bold text-xs sm:text-sm ${
+                      isSelected
+                        ? "text-gray-900 dark:text-white"
+                        : "text-gray-600 dark:text-white/70"
+                    }`}
+                  >
                     {tier.gk.toLocaleString()} GK
                   </span>
                 </div>
@@ -181,7 +210,7 @@ export default function Modal({ format, onClose }: ModalProps) {
                   )}
                 </div>
               </motion.button>
-            )
+            );
           })}
         </div>
 
@@ -200,8 +229,8 @@ export default function Modal({ format, onClose }: ModalProps) {
                   Total prize pool:{" "}
                   <span className="text-purple-600 dark:text-purple-300 font-bold">
                     {prizePool.toLocaleString()} GK
-                  </span>
-                  {" "}— split by match performance
+                  </span>{" "}
+                  — split by match performance
                 </p>
               ) : (
                 <p className="text-xs text-gray-600 dark:text-white/60 leading-relaxed">
@@ -220,8 +249,9 @@ export default function Modal({ format, onClose }: ModalProps) {
           <button
             disabled={selectedTierIndex === null}
             className="w-full py-3.5 rounded-xl font-bold text-sm text-white transition-all duration-200 disabled:opacity-30 disabled:cursor-not-allowed kaown-gradient"
+            onClick={handlePrimaryAction}
           >
-            Find Opponent
+            {info.isTeam ? "Create Lobby" : "Find Opponent"}
           </button>
           <button
             disabled={selectedTierIndex === null}
@@ -230,8 +260,7 @@ export default function Modal({ format, onClose }: ModalProps) {
             Create Private Lobby
           </button>
         </div>
-
       </motion.div>
     </AnimatePresence>
-  )
+  );
 }
