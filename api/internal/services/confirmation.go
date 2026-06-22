@@ -1,77 +1,69 @@
 package services
 
 import (
-	"fmt"
+	"time"
 
 	"kaown-api/internal/models"
 )
 
-//Process expired confirmation screen
-
-func ProcessExpiration(
-	match *models.Match,
-)error{
-
-	//Match already moved forward
-	if match.Status != "waiting_confirmation"{
+// ProcessExpiration handles a confirmation screen that has timed out
+func ProcessExpiration(match *models.Match) error {
+	// match already moved past confirmation, nothing to do
+	if match.Status != "waiting_confirmation" {
 		return nil
 	}
 
-	//Both accepted
-	if match.Player1Accepted && match.Player2Accepted{
+	// both accepted in time
+	if match.Player1Accepted && match.Player2Accepted {
 		match.Status = "confirmed"
 		return SaveMatch(match)
 	}
 
-	//Nobody accepted
-	if !match.Player1Accepted && !match.Player2Accepted{
+	// neither accepted — both get cooldown
+	if !match.Player1Accepted && !match.Player2Accepted {
 		match.Status = "expired"
-		return SaveMatch(match)
-	}
-
-	//Player1 accepted
-	if match.Player1Accepted && !match.Player2Accepted{
-		match.Status = "expired"
-		err := SaveMatch(match)
-
-		if err != nil{
+		if err := SaveMatch(match); err != nil {
 			return err
 		}
 
-		fmt.Println("Player2 cooldown")
-		fmt.Println("Player1 requeue")
-
-		return nil
-
-	}
-
-
-
-	//Player2 accepted
-	if !match.Player1Accepted && match.Player2Accepted{
-		match.Status = "expired"
-		err  := SaveMatch(match)
-
-		if err != nil{
-			return err
-		}
-
-		fmt.Println("Player1 cooldown")
-		fmt.Println("Player2 requeue")
-
-		return nil
-
-
-
-	}
-
-return nil
-
-
+		// Remove pending match from confirmation tracking
+		if err := RemovePendingMatch(match.ID); err != nil {
+	return err
 }
 
+		if err := ApplyCooldown(match.Player1, time.Minute); err != nil {
+			return err
+		}
+		return ApplyCooldown(match.Player2, time.Minute)
+	}
 
+	// player1 accepted, player2 didn't — cooldown player2
+	if match.Player1Accepted && !match.Player2Accepted {
+		match.Status = "expired"
+		if err := SaveMatch(match); err != nil {
+			return err
+		}
 
+		// Remove pending match from confirmation tracking
+		if err := RemovePendingMatch(match.ID); err != nil {
+	return err
+}
+		
+		return ApplyCooldown(match.Player2, time.Minute)
+	}
 
+	// player2 accepted, player1 didn't — cooldown player1
+	if !match.Player1Accepted && match.Player2Accepted {
+		match.Status = "expired"
+		if err := SaveMatch(match); err != nil {
+			return err
+		}
+		// Remove pending match from confirmation tracking
+		if err := RemovePendingMatch(match.ID); err != nil {
+	return err
+}
+		return ApplyCooldown(match.Player1, time.Minute)
+	}
 
-
+	return nil
+}

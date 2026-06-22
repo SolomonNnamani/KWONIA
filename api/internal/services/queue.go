@@ -1,141 +1,110 @@
 package services
 
+
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"time"
-
-	"github.com/google/uuid"
 
 	"kaown-api/internal/models"
 	"kaown-api/internal/redis"
 )
 
-// CreateMatch pairs two players and stores the match state in Redis
-func CreateMatch(player1, player2, format string, stake int) (*models.Match, error) {
-	// 1. build match object with a fresh UUID
-	match := &models.Match{
-		ID:              uuid.NewString(),
-		Player1:         player1,
-		Player2:         player2,
-		Format:          format,
-		Stake:           stake,
-		Player1Accepted: false,
-		Player2Accepted: false,
-		Status:          "waiting_confirmation",
-		CreatedAt:       time.Now().Unix(),
-	}
 
-	// 2. serialize to JSON
-	matchJSON, err := json.Marshal(match)
-	if err != nil {
-		return nil, err
-	}
 
-	// 3. store in Redis with no expiry for now — set TTL before launch
-	matchKey := fmt.Sprintf("match:%s", match.ID)
-	if err := redis.RedisClient.Set(context.Background(), matchKey, matchJSON, 0).Err(); err != nil {
-		return nil, err
-	}
-
-	// 4. return the match
-	return match, nil
+// GetQueueKey builds the Redis key for a specific queue e.g. "queue:1v1:500"
+func GetQueueKey(format string, stake int) string {
+	return fmt.Sprintf("queue:%s:%d", format, stake)
 }
 
-// GetMatch fetches a match by ID from Redis
-func GetMatch(matchID string) (*models.Match, error) {
-	// 1. build the match key e.g. "match:abc123"
-	matchKey := fmt.Sprintf("match:%s", matchID)
+func GetQueueSize(format string, stake int) (int64, error) {
+	// 1. build the queue key
+	queueKey := GetQueueKey(format, stake)
 
-	// 2. fetch the stored JSON string
-	data, err := redis.RedisClient.Get(context.Background(), matchKey).Result()
-	if err != nil {
-		return nil, err
-	}
-
-	// 3. build an empty match and fill it in from the JSON
-	var match models.Match
-	if err := json.Unmarshal([]byte(data), &match); err != nil {
-		return nil, err
-	}
-
-	// 4. return the address of the filled-in match
-	return &match, nil
+	// 2. return the number of players waiting
+	return redis.RedisClient.LLen(context.Background(), queueKey).Result()
 }
 
-// saveMatch overwrites the stored match in Redis with the latest data
-func SaveMatch(match *models.Match) error {
-	// 1. convert the match struct to JSON
-	matchJSON, err := json.Marshal(match)
+func IsUserInQueue(format string, stake int, userID string) (bool, error) {
+	// 1. build the queue key
+	queueKey := GetQueueKey(format, stake)
+
+	// 2. fetch all entries currently in the queue
+	players, err := redis.RedisClient.LRange(context.Background(), queueKey, 0, -1).Result()
 	if err != nil {
-		return err
+		return false, err
 	}
 
-	// 2. build the match key e.g. "match:abc123"
-	matchKey := fmt.Sprintf("match:%s", match.ID)
+	// 3. scan for a matching userID
+	for _, player := range players {
+		if player == userID {
+			return true, nil
+		}
+	}
 
-	// 3. save (overwrite) the match in Redis, no expiry for now
-	return redis.RedisClient.Set(context.Background(), matchKey, matchJSON, 0).Err()
+	// 4. not found
+	return false, nil
 }
 
-//Accept match invitation
+// RemoveUserFromQueue removes a player from the waiting list
+func RemoveUserFromQueue(format string, stake int, userID string) error {
+	// 1. build the queue key
+	queueKey := GetQueueKey(format, stake)
 
-func AcceptMatch(matchID string, userID string) (*models.Match, error) {
-	//Get match
-	match, err := GetMatch(matchID)
+	// 2. remove first occurrence of userID from the list
+	return redis.RedisClient.LRem(context.Background(), queueKey, 1, userID).Err()
+}
 
+
+// MatchPlayers pulls the first two waiting players off the queue and creates a match
+func MatchPlayers(format string, stake int) (*models.Match, error) {
+	// 1. build the queue key
+	queueKey := GetQueueKey(format, stake)
+
+	// 2. need at least 2 players to make a match
+	queueSize, err := GetQueueSize(format, stake)
+	if err != nil {
+		return nil, err
+	}
+	if queueSize < 2 {
+		return nil, nil
+	}
+
+	// 3. pop the first two players off the queue
+	player1, err := redis.RedisClient.LPop(context.Background(), queueKey).Result()
 	if err != nil {
 		return nil, err
 	}
 
-	//Verify player belongs to match
-	if userID != match.Player1 && userID != match.Player2 {
-		return nil, fmt.Errorf("user not in match")
+	player2, err := redis.RedisClient.LPop(context.Background(), queueKey).Result()
+	if err != nil {
+		return nil, err
 	}
 
-	if userID == match.Player1 && match.Player1Accepted {
-		return nil, fmt.Errorf("player already accepted")
-	}
-
-	if userID == match.Player2 && match.Player2Accepted {
-		return nil, fmt.Errorf("player already accepted")
-	}
-
-	// Update acceptance state
-	if userID == match.Player1 {
-		match.Player1Accepted = true
-	}
-
-	if userID == match.Player2 {
-		match.Player2Accepted = true
-	}
-
-	//Both accepted
-	if match.Player1Accepted && match.Player2Accepted {
-		match.Status = "confirmed"
-	}
-
-	//Persist changes
-	err = SaveMatch(match)
-
+	// 4. create the match
+	match, err := CreateMatch(player1, player2, format, stake)
 	if err != nil {
 		return nil, err
 	}
 
 	return match, nil
-
 }
 
-// Expire match if confirmation timer elapsed
-func ExpireMatch(match *models.Match) bool {
 
-	if match.Status != "waiting_confirmation" {
-		return false
-	}
+//Helper for removing pending matches
+func RemovePendingMatch(matchID string) error {
+	return redis.RedisClient.SRem(
+		context.Background(),
+		"pending_matches",
+		matchID,
+	).Err()
+}
 
-	elapsed := time.Now().Unix() - match.CreatedAt
 
-	return elapsed >= 15
-
+// AddPendingMatch adds a match to confirmation tracking
+func AddPendingMatch(matchID string) error {
+	return redis.RedisClient.SAdd(
+		context.Background(),
+		"pending_matches",
+		matchID,
+	).Err()
 }

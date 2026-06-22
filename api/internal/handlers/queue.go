@@ -29,7 +29,22 @@ func JoinQueue(c *fiber.Ctx) error {
 		})
 	}
 
-	// 3. check if user is already in this queue before pushing
+	// 3. check cooldown
+	onCooldown, err := services.IsOnCooldown(req.UserID)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{
+			"success": false,
+			"message": "Failed to check cooldown",
+		})
+	}
+	if onCooldown {
+		return c.Status(400).JSON(fiber.Map{
+			"success": false,
+			"message": "Player is on cooldown",
+		})
+	}
+
+	// 4. check if user is already in this queue
 	exists, err := services.IsUserInQueue(req.Format, req.Stake, req.UserID)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{
@@ -44,25 +59,9 @@ func JoinQueue(c *fiber.Ctx) error {
 		})
 	}
 
-	//Check cooldown
+	
 
-	onCooldown, err  := services.IsOnCooldown(req.UserID,)
-
-	if err != nil {
-		return c.Status(500).JSON(fiber.Map{
-			"success":false,
-			"message": "Failed to check cooldown",
-		})
-	}
-
-	if onCooldown{
-		return c.Status(400).JSON(fiber.Map{
-			"success":false,
-			"message": "Player is on cooldown",
-		})
-	}
-
-	// 4. build queue key and push userID to the back of the queue
+	// 5. push userID onto the queue
 	queueKey := fmt.Sprintf("queue:%s:%d", req.Format, req.Stake)
 	if err := redis.RedisClient.RPush(context.Background(), queueKey, req.UserID).Err(); err != nil {
 		return c.Status(500).JSON(fiber.Map{
@@ -71,7 +70,16 @@ func JoinQueue(c *fiber.Ctx) error {
 		})
 	}
 
-	// 5. read current queue size to return to client
+	// 6. attempt to match players (pulls 2 off the queue if available)
+	match, err := services.MatchPlayers(req.Format, req.Stake)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{
+			"success": false,
+			"message": "Failed to run matchmaking",
+		})
+	}
+
+	// 7. read queue size AFTER matchmaking, so it reflects the real current state
 	queueSize, err := services.GetQueueSize(req.Format, req.Stake)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{
@@ -80,19 +88,7 @@ func JoinQueue(c *fiber.Ctx) error {
 		})
 	}
 
-	match, err := services.MatchPlayers(
-		req.Format,
-		req.Stake,
-	)
-
-	if err != nil {
-		return c.Status(500).JSON(fiber.Map{
-			"success": false,
-			"message": "Failed to run matchmaking",
-		})
-	}
-
-	// 6. return success with current queue size
+	// 8. return success
 	return c.JSON(fiber.Map{
 		"success": true,
 		"message": "Joined matchmaking queue",

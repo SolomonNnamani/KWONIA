@@ -10,6 +10,7 @@ type Match struct {
 	Player2Accepted bool `json:"player2Accepted"`
 	Status string `json:"status"`
 	CreatedAt int64 `json:"createdAt"`
+	ExpiresAt int64 `json:"expiresAt"`
 }
 
 type AcceptMatchRequest struct {

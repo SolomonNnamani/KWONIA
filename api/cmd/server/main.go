@@ -6,7 +6,7 @@ import (
 	"kaown-api/internal/database"
 	"kaown-api/internal/email"
 	"kaown-api/internal/handlers"
-	"kaown-api/internal/services"
+	"kaown-api/internal/workers"
 	"kaown-api/internal/redis"
 	"log"
 	"time"
@@ -20,6 +20,7 @@ func main() {
 	database.ConnectDB()
 	redis.ConnectRedis()
 	email.ConnectResend()
+	go workers.StartExpirationWorker()  // starts background worker that checks pending matches
 	app := fiber.New()
 
 	//CoRs must be first
@@ -74,26 +75,7 @@ authRoutes.Get("/google/callback", handlers.GoogleCallback)
 	api.Delete("/queue/leave", handlers.LeaveQueue)
 	api.Get("/match/:id", handlers.GetMatchByID)
 	api.Post("/match/:id/accept", handlers.AcceptMatch)
-
-	api.Get("/test-cooldown", func(c *fiber.Ctx) error {
-
-	err := services.ApplyCooldown(
-		"user_a",
-		time.Minute,
-	)
-
-	if err != nil {
-		return c.Status(500).JSON(fiber.Map{
-			"success": false,
-			"message": err.Error(),
-		})
-	}
-
-	return c.JSON(fiber.Map{
-		"success": true,
-		"message": "Cooldown applied",
-	})
-})
+	
 
 	api.Get("/ping",handlers.Ping) 
 
