@@ -1,9 +1,11 @@
 package services
 
 import (
+	"log"
 	"time"
 
 	"kaown-api/internal/models"
+	ws "kaown-api/internal/websocket"
 )
 
 // ProcessExpiration handles a confirmation screen that has timed out
@@ -26,10 +28,18 @@ func ProcessExpiration(match *models.Match) error {
 			return err
 		}
 
-		// Remove pending match from confirmation tracking
 		if err := RemovePendingMatch(match.ID); err != nil {
-	return err
-}
+			return err
+		}
+
+		expiredEvent := ws.Event{Type: ws.EventMatchExpired, Data: match}
+
+		if err := ws.HubInstance.SendToUser(match.Player1, expiredEvent); err != nil {
+			log.Printf("failed to notify player1 (%s) of match expiration: %v", match.Player1, err)
+		}
+		if err := ws.HubInstance.SendToUser(match.Player2, expiredEvent); err != nil {
+			log.Printf("failed to notify player2 (%s) of match expiration: %v", match.Player2, err)
+		}
 
 		if err := ApplyCooldown(match.Player1, time.Minute); err != nil {
 			return err
@@ -37,32 +47,92 @@ func ProcessExpiration(match *models.Match) error {
 		return ApplyCooldown(match.Player2, time.Minute)
 	}
 
-	// player1 accepted, player2 didn't — cooldown player2
+	// player1 accepted, player2 didn't — cooldown player2, requeue player1
 	if match.Player1Accepted && !match.Player2Accepted {
 		match.Status = "expired"
 		if err := SaveMatch(match); err != nil {
 			return err
 		}
 
-		// Remove pending match from confirmation tracking
 		if err := RemovePendingMatch(match.ID); err != nil {
-	return err
-}
-		
-		return ApplyCooldown(match.Player2, time.Minute)
+			return err
+		}
+
+		expiredEvent := ws.Event{Type: ws.EventMatchExpired, Data: match}
+
+		if err := ws.HubInstance.SendToUser(match.Player1, expiredEvent); err != nil {
+			log.Printf("failed to notify player1 (%s) of match expiration: %v", match.Player1, err)
+		}
+		if err := ws.HubInstance.SendToUser(match.Player2, expiredEvent); err != nil {
+			log.Printf("failed to notify player2 (%s) of match expiration: %v", match.Player2, err)
+		}
+
+		// 1. apply cooldown to player that ignored the match
+		if err := ApplyCooldown(match.Player2, time.Minute); err != nil {
+			return err
+		}
+
+		// 2. put innocent player back at the front of the queue
+		if err := RequeueInnocentPlayer(match.Player1, match.Format, match.Stake); err != nil {
+			return err
+		}
+
+		// 2b. notify innocent player they've been requeued
+		requeuedEvent := ws.Event{
+			Type: ws.EventPlayerRequeued,
+			Data: match,
+		}
+		if err := ws.HubInstance.SendToUser(match.Player1, requeuedEvent); err != nil {
+			log.Printf("failed to notify player1 (%s) of requeue: %v", match.Player1, err)
+		}
+
+		// 3. immediately attempt matchmaking again
+		_, err := MatchPlayers(match.Format, match.Stake)
+		return err
 	}
 
-	// player2 accepted, player1 didn't — cooldown player1
+	// player2 accepted, player1 didn't — cooldown player1, requeue player2
 	if !match.Player1Accepted && match.Player2Accepted {
 		match.Status = "expired"
 		if err := SaveMatch(match); err != nil {
 			return err
 		}
-		// Remove pending match from confirmation tracking
+
 		if err := RemovePendingMatch(match.ID); err != nil {
-	return err
-}
-		return ApplyCooldown(match.Player1, time.Minute)
+			return err
+		}
+
+		expiredEvent := ws.Event{Type: ws.EventMatchExpired, Data: match}
+
+		if err := ws.HubInstance.SendToUser(match.Player1, expiredEvent); err != nil {
+			log.Printf("failed to notify player1 (%s) of match expiration: %v", match.Player1, err)
+		}
+		if err := ws.HubInstance.SendToUser(match.Player2, expiredEvent); err != nil {
+			log.Printf("failed to notify player2 (%s) of match expiration: %v", match.Player2, err)
+		}
+
+		// 1. apply cooldown to player that ignored the match
+		if err := ApplyCooldown(match.Player1, time.Minute); err != nil {
+			return err
+		}
+
+		// 2. put innocent player back at the front of the queue
+		if err := RequeueInnocentPlayer(match.Player2, match.Format, match.Stake); err != nil {
+			return err
+		}
+
+		// 2b. notify innocent player they've been requeued
+		requeuedEvent := ws.Event{
+			Type: ws.EventPlayerRequeued,
+			Data: match,
+		}
+		if err := ws.HubInstance.SendToUser(match.Player2, requeuedEvent); err != nil {
+			log.Printf("failed to notify player2 (%s) of requeue: %v", match.Player2, err)
+		}
+
+		// 3. immediately attempt matchmaking again
+		_, err := MatchPlayers(match.Format, match.Stake)
+		return err
 	}
 
 	return nil

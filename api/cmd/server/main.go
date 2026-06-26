@@ -13,6 +13,8 @@ import (
 	"kaown-api/internal/middleware"
 	"github.com/gofiber/fiber/v2/middleware/cors"
 	"github.com/gofiber/fiber/v2/middleware/limiter"
+	"github.com/gofiber/contrib/websocket"
+ws "kaown-api/internal/websocket"
 )
 
 func main() {
@@ -30,6 +32,17 @@ func main() {
 		AllowMethods:     "GET, POST, PUT, DELETE",
 		AllowCredentials: true,
 	}))
+
+	app.Use("/ws", func(c *fiber.Ctx) error{
+		//1. Ensure request is a websocket upgrade request
+		if websocket.IsWebSocketUpgrade(c){
+			//2. Allow websocket connection to continue
+			return c.Next()
+		}
+
+		//3. Reject normal HTTP requests hitting /ws
+		return fiber.ErrUpgradeRequired
+	})
 
 	authLimiter := limiter.New(limiter.Config{
 		Max:        5,
@@ -52,8 +65,19 @@ func main() {
 		})
 	})
 
+	
+
 	api := app.Group("/api")
+
+	app.Get(
+		"/ws",
+		websocket.New(
+			ws.HandleConnection,
+		),
+	)
+
 	authRoutes := api.Group("/auth")
+
 
 	//unprotected - no middleware
 	authRoutes.Post("/sign-up", authLimiter, handlers.Signup)

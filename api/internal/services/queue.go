@@ -1,6 +1,5 @@
 package services
 
-
 import (
 	"context"
 	"fmt"
@@ -8,8 +7,6 @@ import (
 	"kaown-api/internal/models"
 	"kaown-api/internal/redis"
 )
-
-
 
 // GetQueueKey builds the Redis key for a specific queue e.g. "queue:1v1:500"
 func GetQueueKey(format string, stake int) string {
@@ -54,7 +51,6 @@ func RemoveUserFromQueue(format string, stake int, userID string) error {
 	return redis.RedisClient.LRem(context.Background(), queueKey, 1, userID).Err()
 }
 
-
 // MatchPlayers pulls the first two waiting players off the queue and creates a match
 func MatchPlayers(format string, stake int) (*models.Match, error) {
 	// 1. build the queue key
@@ -75,10 +71,23 @@ func MatchPlayers(format string, stake int) (*models.Match, error) {
 		return nil, err
 	}
 
-	player2, err := redis.RedisClient.LPop(context.Background(), queueKey).Result()
+	player2, err := redis.RedisClient.LPop(
+		context.Background(),
+		queueKey,
+	).Result()
+
 	if err != nil {
+		// restore first player back to queue if second pop fails
+		redis.RedisClient.LPush(context.Background(), queueKey, player1)
 		return nil, err
+
 	}
+
+	// guard: never match a player against themselves
+if player1 == player2 {
+	redis.RedisClient.RPush(context.Background(), queueKey, player1, player2)
+	return nil, fmt.Errorf("cannot match player against themselves")
+}
 
 	// 4. create the match
 	match, err := CreateMatch(player1, player2, format, stake)
@@ -89,8 +98,7 @@ func MatchPlayers(format string, stake int) (*models.Match, error) {
 	return match, nil
 }
 
-
-//Helper for removing pending matches
+// Helper for removing pending matches
 func RemovePendingMatch(matchID string) error {
 	return redis.RedisClient.SRem(
 		context.Background(),
@@ -99,7 +107,6 @@ func RemovePendingMatch(matchID string) error {
 	).Err()
 }
 
-
 // AddPendingMatch adds a match to confirmation tracking
 func AddPendingMatch(matchID string) error {
 	return redis.RedisClient.SAdd(
@@ -107,4 +114,27 @@ func AddPendingMatch(matchID string) error {
 		"pending_matches",
 		matchID,
 	).Err()
+}
+
+// RequeueInnocentPlayer puts a player back at the front of the queue
+func RequeueInnocentPlayer(userID string, format string, stake int) error {
+	//1. build queue key
+	queueKey := GetQueueKey(format, stake)
+
+	//2. guard against duplicate entries — skip if already in queue somehow
+	exists, err := IsUserInQueue(format, stake, userID)
+	if err != nil {
+		return err
+	}
+	if exists {
+		return nil // already in queue, nothing to do
+	}
+
+	// 3. add player back to the front of the queue
+	return redis.RedisClient.LPush(
+		context.Background(),
+		queueKey,
+		userID,
+	).Err()
+
 }
