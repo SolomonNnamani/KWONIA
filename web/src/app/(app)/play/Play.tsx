@@ -6,6 +6,13 @@ import { motion } from "motion/react";
 import Modal from "./Modal";
 import { useMatchStore } from "@/store/play/matchStore";
 import api from "@/lib/axios";
+import {
+  connectWebSocket,
+  disconnectWebSocket,
+  setMessageHandler,
+} from "@/lib/websocket";
+
+import { useQueueStore } from "@/store/play/queueStore";
 
 export default function Play() {
   const { ms, quality } = usePing();
@@ -20,6 +27,25 @@ export default function Play() {
     setError,
     setSelectedTierIndex,
   } = useMatchStore();
+   const handleWebSocketMessage = useQueueStore((state) => state.handleWebSocketMessage)
+
+   useEffect(() => {
+
+ //Register the store as the receiver of websocket events
+    setMessageHandler(handleWebSocketMessage);
+
+    //Open websocket connection
+    connectWebSocket();
+
+    //Cleanup when component unmounts
+    return () => {
+      disconnectWebSocket()
+    }
+
+
+   },[handleWebSocketMessage])
+
+  
 
   /* useEffect(() => {
     const fetchFormats = async () => {
@@ -36,6 +62,8 @@ export default function Play() {
 
     fetchFormats();
   }, [setFormats, setIsLoading, setError]);*/
+
+ 
 
   return (
     <div className="relative min-h-screen px-4 py-6 bg-white dark:bg-[#0B1120] pb-40 sm:pb-20 ">

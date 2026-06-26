@@ -1,6 +1,6 @@
 import Navbar from "@/components/Navbar";
-import QueueBanner from "@/components/QueueBanner";
-import MatchFoundModal from "@/components/MatchFoundModal"
+import QueueBanner from "@/components/play/QueueBanner";
+import MatchFoundModal from "@/components/play/MatchFoundModal"
 
 export default function AppLayout({
   children,

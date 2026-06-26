@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { FormatKey } from "../matchStore";
+import type { FormatKey } from "./matchStore";
 
 interface QueueState {
   queueActive: boolean;
@@ -10,13 +10,14 @@ interface QueueState {
   estimatedWait: number;
   activePlayers: number;
 
-  matchFound: boolean;
+  currentMatch: any | null;
 
   startQueue: (format: FormatKey, stake: number) => void;
 
   stopQueue: () => void;
 
-  setMatchFound: (value: boolean) => void;
+  setCurrentMatch: (match: any | null) => void;
+  handleWebSocketMessage: (message: any) => void;
 }
 
 export const useQueueStore = create<QueueState>((set) => ({
@@ -28,7 +29,7 @@ export const useQueueStore = create<QueueState>((set) => ({
   estimatedWait: 12,
   activePlayers: 241,
 
-  matchFound: false,
+  currentMatch: null,
 
   startQueue: (format, stake) =>
     set({
@@ -36,7 +37,7 @@ export const useQueueStore = create<QueueState>((set) => ({
       queueFormat: format,
       queueStake: stake,
       queueStartedAt: Date.now(),
-      matchFound: false,
+      currentMatch: null,
     }),
 
   stopQueue: () =>
@@ -45,11 +46,53 @@ export const useQueueStore = create<QueueState>((set) => ({
       queueFormat: null,
       queueStake: null,
       queueStartedAt: null,
-      matchFound: false,
+      currentMatch: null,
     }),
 
-  setMatchFound: (value) =>
+  setCurrentMatch: (match) =>
     set({
-      matchFound: value,
+      currentMatch: match,
     }),
+
+
+    handleWebSocketMessage:(message) => {
+      switch (message.type){
+        case "MATCH_FOUND":
+          set({
+            currentMatch:message.data,
+            queueActive:false,
+          })
+          break;
+
+          case "MATCH_ACCEPTED":
+            set({
+              currentMatch:message.data,
+            });
+            break
+
+            case "MATCH_CONFIRMED":
+              set({
+                currentMatch: message.data,
+              });
+              break;
+
+              case "MATCH_EXPIRED":
+                set({
+                  currentMatch:message.data,
+                });
+                break
+
+                case "PLAYER_REQUEUED":
+                  set({
+                    currentMatch:message.data,
+                  });
+                  break;
+          
+          default:
+            break;
+    }
+  }
+
+
+
 }));

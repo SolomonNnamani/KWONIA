@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { IoClose } from "react-icons/io5";
 import { HiLightningBolt } from "react-icons/hi";
 import { useQueueStore } from "@/store/play/queueStore";
-import MatchFoundModal from "./MatchFoundModal.tsx";
+
 
 export default function QueueBanner() {
   const {
@@ -15,13 +15,13 @@ export default function QueueBanner() {
     queueStartedAt,
     estimatedWait,
     activePlayers,
-    matchFound,
+    currentMatch,
     stopQueue,
-    setMatchFound
+   
   } = useQueueStore();
 
   const [elapsed, setElapsed] = useState(0);
-  const modalOpen = matchFound
+ 
 
   useEffect(() => {
     if (!queueActive || !queueStartedAt) return;
@@ -36,15 +36,7 @@ export default function QueueBanner() {
   const minutes = String(Math.floor(elapsed / 60)).padStart(2, "0");
   const seconds = String(elapsed % 60).padStart(2, "0");
 
-  useEffect(() => {
-  if (!queueActive) return;
-
-  const timeout = setTimeout(() => {
-    setMatchFound(true);
-  }, 10000);
-
-  return () => clearTimeout(timeout);
-}, [queueActive, setMatchFound]);
+ 
 
   return (
     <AnimatePresence>
@@ -69,18 +61,18 @@ export default function QueueBanner() {
 
                <p
   className={`text-xs ${
-    matchFound
+    currentMatch
       ? "text-green-400 font-bold"
       : "text-white/50 animate-pulse"
   }`}
 >
-  {matchFound
+  {currentMatch
     ? "Match Found!"
     : "Searching for opponent..."}
 </p>
 
                <p className="text-[10px] text-purple-300">
-  {matchFound
+  {currentMatch
     ? "Preparing match..."
     : `~${estimatedWait}s wait • ${activePlayers} active`}
 </p>
