@@ -1,36 +1,52 @@
-import axios from "axios"
+import axios from "axios";
 
 const api = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL,
   withCredentials: true,
-})
+});
+
+// 1. Holds the in-flight refresh call so concurrent 401s share one request
+// instead of each triggering its own — important now that refresh tokens rotate,
+// since a second call using the already-rotated-out old token would just fail.
+
+let refreshPromise: Promise<any> | null = null;
 
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
-    const original = error.config
+    const original = error.config;
 
     // if 401 and we haven't retried yet
     if (error.response?.status === 401 && !original._retry) {
-      original._retry = true
+      original._retry = true;
 
       try {
-        // try to refresh
-        await axios.post(
-          `${process.env.NEXT_PUBLIC_API_URL}/api/auth/refresh`,
-          {},
-          { withCredentials: true }
-        )
-        // retry original request
-        return api(original)
+        //3. if a refresh is already running, reuse it instead of starting a new one
+
+        if (!refreshPromise) {
+          refreshPromise = axios
+            .post(
+              `${process.env.NEXT_PUBLIC_API_URL}/api/auth/refresh`,
+              {},
+              { withCredentials: true },
+            )
+            .finally(() => {
+              //4. Clear it once done so the next 401 (later) can trigger a fresh refresh
+              refreshPromise = null;
+            });
+        }
+
+        await refreshPromise;
+        //5. Retry the original request now that a new access token is set
+        return api(original);
       } catch {
-        // refresh failed — send to login
-        window.location.href = "/sign-in"
+        // 6. Refresh itself failed — refresh token is dead, force re-login
+        window.location.href = "/sign-in";
       }
     }
 
-    return Promise.reject(error)
-  }
-)
+    return Promise.reject(error);
+  },
+);
 
-export default api
+export default api;

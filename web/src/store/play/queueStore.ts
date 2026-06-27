@@ -18,6 +18,7 @@ interface QueueState {
 
   setCurrentMatch: (match: any | null) => void;
   handleWebSocketMessage: (message: any) => void;
+ 
 }
 
 export const useQueueStore = create<QueueState>((set) => ({
@@ -54,6 +55,7 @@ export const useQueueStore = create<QueueState>((set) => ({
       currentMatch: match,
     }),
 
+   
 
     handleWebSocketMessage:(message) => {
       switch (message.type){
@@ -73,18 +75,22 @@ export const useQueueStore = create<QueueState>((set) => ({
             case "MATCH_CONFIRMED":
               set({
                 currentMatch: message.data,
+                queueActive:false,
               });
               break;
 
               case "MATCH_EXPIRED":
                 set({
                   currentMatch:message.data,
+                  queueActive:false
                 });
                 break
 
                 case "PLAYER_REQUEUED":
                   set({
-                    currentMatch:message.data,
+                    currentMatch:null,
+                    queueActive:true,
+                    queueStartedAt: Date.now()
                   });
                   break;
           

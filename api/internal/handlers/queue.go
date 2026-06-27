@@ -12,7 +12,11 @@ import (
 )
 
 func JoinQueue(c *fiber.Ctx) error {
-	// 1. parse request body
+	// 1. userID comes from the authenticated cookie (set by middleware.Protected),
+	// never trust a client-supplied ID for "who is this request acting as"
+	userID := c.Locals("userID").(string)
+
+	// 2. parse request body — only format/stake now, no userID expected from client
 	var req models.JoinQueueRequest
 	if err := c.BodyParser(&req); err != nil {
 		return c.Status(400).JSON(fiber.Map{
@@ -21,16 +25,8 @@ func JoinQueue(c *fiber.Ctx) error {
 		})
 	}
 
-	// 2. validate required fields
-	if req.UserID == "" {
-		return c.Status(400).JSON(fiber.Map{
-			"success": false,
-			"message": "User ID is required",
-		})
-	}
-
 	// 3. check cooldown
-	onCooldown, err := services.IsOnCooldown(req.UserID)
+	onCooldown, err := services.IsOnCooldown(userID)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{
 			"success": false,
@@ -45,7 +41,7 @@ func JoinQueue(c *fiber.Ctx) error {
 	}
 
 	// 4. check if user is already in this queue
-	exists, err := services.IsUserInQueue(req.Format, req.Stake, req.UserID)
+	exists, err := services.IsUserInQueue(req.Format, req.Stake, userID)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{
 			"success": false,
@@ -59,11 +55,9 @@ func JoinQueue(c *fiber.Ctx) error {
 		})
 	}
 
-	
-
 	// 5. push userID onto the queue
 	queueKey := fmt.Sprintf("queue:%s:%d", req.Format, req.Stake)
-	if err := redis.RedisClient.RPush(context.Background(), queueKey, req.UserID).Err(); err != nil {
+	if err := redis.RedisClient.RPush(context.Background(), queueKey, userID).Err(); err != nil {
 		return c.Status(500).JSON(fiber.Map{
 			"success": false,
 			"message": "Failed to join queue",
@@ -88,7 +82,6 @@ func JoinQueue(c *fiber.Ctx) error {
 		})
 	}
 
-	// 8. return success
 	return c.JSON(fiber.Map{
 		"success": true,
 		"message": "Joined matchmaking queue",
@@ -149,41 +142,24 @@ func GetMatchByID(c *fiber.Ctx) error {
 
 
 //Accept match invitation
-func AcceptMatch(c *fiber.Ctx) error{
+func AcceptMatch(c *fiber.Ctx) error {
+	// 1. userID from authenticated cookie, not the request body
+	userID := c.Locals("userID").(string)
 
-	//Match ID from URL
 	matchID := c.Params("id")
 
-	//Parse request
-	var req models.AcceptMatchRequest
-
-	if err := c.BodyParser(&req); err != nil{
+	// 2. accept match — note req.UserID is no longer used/needed here
+	match, err := services.AcceptMatch(matchID, userID)
+	if err != nil {
 		return c.Status(400).JSON(fiber.Map{
-			"success":false,
-			"message":"Invalid request body",
-		})
-	}
-
-	//Accept Match
-	match, err := services.AcceptMatch(
-		matchID,
-		req.UserID,
-	)
-
-	if err != nil{
-		return c.Status(400).JSON(fiber.Map{
-			"success":false,
+			"success": false,
 			"message": err.Error(),
 		})
 	}
 
-
-	return  c.JSON(fiber.Map{
+	return c.JSON(fiber.Map{
 		"success": true,
 		"message": "Match accepted",
-		"data": match,
+		"data":     match,
 	})
-
 }
-
-

@@ -12,6 +12,7 @@ import AuthWallpaper from "@/components/AuthWallpaper";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { useRouter,useSearchParams } from "next/navigation";
 import api from '@/lib/axios'
+import { useUserStore } from "@/store/useUserStore";
 
 
 const schema = z.object({
@@ -32,6 +33,7 @@ export default function SignIn() {
   });
   const router = useRouter();
   const searchParams = useSearchParams()
+  const setUser = useUserStore((state) => state.setUser); 
 
   useEffect(() => {
   const error = searchParams.get("error")
@@ -51,6 +53,11 @@ export default function SignIn() {
         password: data.password,
       });
       const user = response.data.data
+
+       // 3. fill the store immediately — no need to wait for AuthInitializer's /me
+      // call on next page load, since we already have the data right here
+      setUser(user);
+      
         if (!user.isVerified) {
       router.push(`/otp-verify?email=${encodeURIComponent(data.email)}`)
     } else if (!user.onboardingCompleted) {

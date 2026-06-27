@@ -13,6 +13,3 @@ type Match struct {
 	ExpiresAt int64 `json:"expiresAt"`
 }
 
-type AcceptMatchRequest struct {
-	UserID string `json:"userId"`
-}

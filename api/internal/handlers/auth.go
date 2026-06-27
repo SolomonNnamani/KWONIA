@@ -290,7 +290,7 @@ func SignIn(c *fiber.Ctx) error {
 		HTTPOnly: true,
 		Secure:   isProduction, // set to true in production
 		SameSite: "Strict",
-		MaxAge:   60 * 24 * 60 * 60, // 60 days in seconds
+		MaxAge:   30 * 24 * 60 * 60, // 30 days in seconds
 
 	})
 
@@ -335,9 +335,29 @@ func RefreshToken(c *fiber.Ctx) error {
 	key := "refresh:" + claims.UserID
 	stored, err := rdb.RedisClient.Get(context.Background(), key).Result()
 	if err != nil || stored != refreshToken {
+		//mismatch = old/stolen token reused - kill the session
+		rdb.RedisClient.Del(
+			context.Background(),
+			key,
+		)
 		return c.Status(401).JSON(fiber.Map{
 			"success": false,
 			"message": "Session expired. Please sign in again.",
+		})
+	}
+
+	//rotate: new refresh token replaces old one in Redis immediately
+	newRefreshToken, err := auth.GenerateRefreshToken(claims.UserID)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{
+			"success": false,
+			"message": "Something went wrong",
+		})
+	}
+	if err := rdb.RedisClient.Set(context.Background(), key, newRefreshToken, 30*24*time.Hour).Err(); err != nil {
+		return c.Status(500).JSON(fiber.Map{
+			"success": false,
+			"message": "Something went wrong",
 		})
 	}
 
@@ -359,6 +379,14 @@ func RefreshToken(c *fiber.Ctx) error {
 		Secure:   isProduction,
 		SameSite: "Strict",
 		MaxAge:   15 * 60,
+	})
+	c.Cookie(&fiber.Cookie{
+		Name:     "refresh_token",
+		Value:    newRefreshToken,
+		HTTPOnly: true,
+		Secure:   isProduction,
+		SameSite: "Strict",
+		MaxAge:   30 * 24 * 60 * 60,
 	})
 
 	return c.Status(200).JSON(fiber.Map{
@@ -559,7 +587,6 @@ func Logout(c *fiber.Ctx) error {
 
 }
 
-
 //Paste in frontend when ready
 /*
 const handleLogout = async () => {
@@ -570,14 +597,11 @@ const handleLogout = async () => {
     window.location.href = "/sign-in"
   }
 }
-  */
+*/
 
+//Set Username for google
 
-
-  //Set Username for google
-
-
-  type SetUsernameRequest struct {
+type SetUsernameRequest struct {
 	Username string `json:"username"`
 }
 
@@ -628,4 +652,50 @@ func SetUsername(c *fiber.Ctx) error {
 		"success": true,
 		"message": "Username set successfully",
 	})
+}
+
+// 1. Me — recovers the authenticated user after a page refresh
+func Me(c *fiber.Ctx) error {
+	// 2. userID was already validated and set by middleware.Protected
+	userID := c.Locals("userID").(string)
+
+	//3. Only select fields that actually exist on models.User
+	var user models.User
+	err := database.DB.QueryRow(context.Background(),
+		`SELECT id, full_name, username, email, phone_number, referral_code,
+	referred_by, is_verified, onboarding_completed, auth_provider,
+	username_set, created_at, updated_at
+	FROM users WHERE id = $1`, userID,
+	).Scan(
+		&user.ID, &user.FullName, &user.Username, &user.Email, &user.PhoneNumber,
+		&user.ReferralCode, &user.ReferredBy, &user.IsVerified, &user.OnboardingCompleted,
+		&user.AuthProvider, &user.UsernameSet, &user.CreatedAt, &user.UpdatedAt,
+	)
+
+	// 4. User row missing — shouldn't normally happen if token was valid, but handle it anyway
+	if err != nil {
+		return c.Status(404).JSON(fiber.Map{
+			"success": false,
+			"message": "User not found",
+		})
+	}
+
+	// 5. Return only real, confirmed fields — frontend store fills the rest from its own defaults
+	return c.Status(200).JSON(fiber.Map{
+		"success": true,
+		"message": "ok",
+		"data": fiber.Map{
+			"id":                  user.ID,
+			"fullName":            user.FullName,
+			"username":            user.Username,
+			"email":               user.Email,
+			"phoneNumber":         user.PhoneNumber,
+			"referralCode":        user.ReferralCode,
+			"isVerified":          user.IsVerified,
+			"onboardingCompleted": user.OnboardingCompleted,
+			"authProvider":        user.AuthProvider,
+			"usernameSet":         user.UsernameSet,
+		},
+	})
+
 }

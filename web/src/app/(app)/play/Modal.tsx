@@ -8,6 +8,9 @@ import { useMatchStore } from "@/store/play/matchStore";
 import type { FormatKey } from "@/store/play/matchStore";
 import { useRouter } from "next/navigation";
 import { useQueueStore } from "@/store/play/queueStore";
+import api from "@/lib/axios"; 
+import { toast } from "sonner"; 
+import axios from "axios";
 
 // ─── Icon Map (icons can't be stored in Zustand — JSX isn't serializable) ────
 
@@ -82,8 +85,25 @@ export default function Modal({ format, onClose }: ModalProps) {
     if (info.isTeam) {
       // create lobby later
     } else {
+      try{
+        //  Actually join the queue on the backend — userID comes from the
+      // authenticated cookie server-side, we don't send it from here
+      await api.post("/api/queue/join",{
+        format,
+        stake:selectedTier.gk,
+      })
+
+      // 4. Only update local UI state once the backend confirms the join
       startQueue(format, selectedTier.gk);
-      onClose();
+      onClose()
+
+      }catch(error){
+        if (axios.isAxiosError(error)) {
+        toast.error(error.response?.data?.message || "Couldn't join queue");
+      } else {
+        toast.error("Something went wrong");
+      }
+      }
     }
   };
 

@@ -8,12 +8,14 @@ import AuthWallpaper from "@/components/AuthWallpaper";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { useRouter } from "next/navigation";
 import { useSearchParams } from "next/navigation";
+import { useUserStore } from "@/store/useUserStore";
 import api from "@/lib/axios"
 
 export default function OTPVerify() {
   const [otp, setOtp] = useState<string[]>(["", "", "", "", "", ""])
   const [loading, setLoading] = useState(false);
   const searchParams = useSearchParams();
+  const setUser = useUserStore((state) => state.setUser); //  grab setUser
   
   const inputs = useRef<(HTMLInputElement | null)[]>([])
   const router = useRouter();
@@ -65,28 +67,32 @@ export default function OTPVerify() {
   }
 
   const onSubmit = async () => {
-    const code = otp.join("")
-    if (code.length < 6) {
-      toast.error("Enter the complete 6-digit code")
-      return
-    }
-
-    setLoading(true)
-    try {
-      await api.post(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/verify-otp`, { otp: code, email, })
-      toast.success("Email verified! Welcome to KAOWN 🎉")
-      router.push("/onboarding")
-    } catch (error) {
-      if (axios.isAxiosError(error)) {
-        const message = error.response?.data?.message || "Invalid code"
-        toast.error(message)
-      } else {
-        toast.error("Something went wrong")
-      }
-    } finally {
-      setLoading(false)
-    }
+  const code = otp.join("")
+  if (code.length < 6) {
+    toast.error("Enter the complete 6-digit code")
+    return
   }
+
+  setLoading(true)
+  try {
+    const response = await api.post(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/verify-otp`, { otp: code, email })
+
+    // 3. backend now logs the user in on successful verify — fill the store right away
+    setUser(response.data.data)
+
+    toast.success("Email verified! Welcome to KAOWN 🎉")
+    router.push("/onboarding")
+  } catch (error) {
+    if (axios.isAxiosError(error)) {
+      const message = error.response?.data?.message || "Invalid code"
+      toast.error(message)
+    } else {
+      toast.error("Something went wrong")
+    }
+  } finally {
+    setLoading(false)
+  }
+}
 
   const onResend = async () => {
     if (cooldown > 0) return

@@ -94,11 +94,12 @@ authRoutes.Get("/google/callback", handlers.GoogleCallback)
 	// protected — requires valid token
 	authRoutes.Post("/logout", middleware.Protected, handlers.Logout)
 	authRoutes.Post("/set-username", middleware.Protected, handlers.SetUsername) 
+	authRoutes.Get("/me", middleware.Protected,handlers.Me) // /me - protected, recovers session after browser refresh
 
-	api.Post("/queue/join", handlers.JoinQueue)
-	api.Delete("/queue/leave", handlers.LeaveQueue)
-	api.Get("/match/:id", handlers.GetMatchByID)
-	api.Post("/match/:id/accept", handlers.AcceptMatch)
+	api.Post("/queue/join", middleware.Protected, handlers.JoinQueue)
+api.Delete("/queue/leave", middleware.Protected, handlers.LeaveQueue)
+api.Get("/match/:id", middleware.Protected, handlers.GetMatchByID)
+api.Post("/match/:id/accept", middleware.Protected, handlers.AcceptMatch)
 	
 
 	api.Get("/ping",handlers.Ping) 
