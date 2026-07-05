@@ -8,6 +8,19 @@ import (
 	ws "kaown-api/internal/websocket"
 )
 
+// clearMatchIndexes removes both players' active match recovery indexes.
+func clearMatchIndexes(match *models.Match){
+		// 1. Remove player one's active match index.
+		if err := ClearUserMatch(match.Player1); err != nil{
+			log.Printf("failed to clear player1 match index: %v", err)
+		}
+
+		// 2. Remove player two's active match index.
+	if err := ClearUserMatch(match.Player2); err != nil {
+		log.Printf("failed to clear player2 match index: %v", err)
+	}
+}
+
 // ProcessExpiration handles a confirmation screen that has timed out
 func ProcessExpiration(match *models.Match) error {
 	// match already moved past confirmation, nothing to do
@@ -15,11 +28,7 @@ func ProcessExpiration(match *models.Match) error {
 		return nil
 	}
 
-	// both accepted in time
-	if match.Player1Accepted && match.Player2Accepted {
-		match.Status = "confirmed"
-		return SaveMatch(match)
-	}
+
 
 	// neither accepted — both get cooldown
 	if !match.Player1Accepted && !match.Player2Accepted {
@@ -32,7 +41,17 @@ func ProcessExpiration(match *models.Match) error {
 			return err
 		}
 
-		expiredEvent := ws.Event{Type: ws.EventMatchExpired, Data: match}
+		clearMatchIndexes(match)
+
+		response, err := BuildMatchResponse(match)
+if err != nil {
+	return err
+}
+
+expiredEvent := ws.Event{
+	Type: ws.EventMatchExpired,
+	Data: response,
+}
 
 		if err := ws.HubInstance.SendToUser(match.Player1, expiredEvent); err != nil {
 			log.Printf("failed to notify player1 (%s) of match expiration: %v", match.Player1, err)
@@ -58,7 +77,17 @@ func ProcessExpiration(match *models.Match) error {
 			return err
 		}
 
-		expiredEvent := ws.Event{Type: ws.EventMatchExpired, Data: match}
+		clearMatchIndexes(match)
+
+		response, err := BuildMatchResponse(match)
+if err != nil {
+	return err
+}
+
+expiredEvent := ws.Event{
+	Type: ws.EventMatchExpired,
+	Data: response,
+}
 
 		if err := ws.HubInstance.SendToUser(match.Player1, expiredEvent); err != nil {
 			log.Printf("failed to notify player1 (%s) of match expiration: %v", match.Player1, err)
@@ -80,14 +109,14 @@ func ProcessExpiration(match *models.Match) error {
 		// 2b. notify innocent player they've been requeued
 		requeuedEvent := ws.Event{
 			Type: ws.EventPlayerRequeued,
-			Data: match,
+			Data: response,
 		}
 		if err := ws.HubInstance.SendToUser(match.Player1, requeuedEvent); err != nil {
 			log.Printf("failed to notify player1 (%s) of requeue: %v", match.Player1, err)
 		}
 
 		// 3. immediately attempt matchmaking again
-		_, err := MatchPlayers(match.Format, match.Stake)
+		_, err = MatchPlayers(match.Format, match.Stake)
 		return err
 	}
 
@@ -102,7 +131,17 @@ func ProcessExpiration(match *models.Match) error {
 			return err
 		}
 
-		expiredEvent := ws.Event{Type: ws.EventMatchExpired, Data: match}
+		clearMatchIndexes(match)
+
+		response, err := BuildMatchResponse(match)
+if err != nil {
+	return err
+}
+
+expiredEvent := ws.Event{
+	Type: ws.EventMatchExpired,
+	Data: response,
+}
 
 		if err := ws.HubInstance.SendToUser(match.Player1, expiredEvent); err != nil {
 			log.Printf("failed to notify player1 (%s) of match expiration: %v", match.Player1, err)
@@ -124,14 +163,14 @@ func ProcessExpiration(match *models.Match) error {
 		// 2b. notify innocent player they've been requeued
 		requeuedEvent := ws.Event{
 			Type: ws.EventPlayerRequeued,
-			Data: match,
+			Data: response,
 		}
 		if err := ws.HubInstance.SendToUser(match.Player2, requeuedEvent); err != nil {
 			log.Printf("failed to notify player2 (%s) of requeue: %v", match.Player2, err)
 		}
 
 		// 3. immediately attempt matchmaking again
-		_, err := MatchPlayers(match.Format, match.Stake)
+		_, err = MatchPlayers(match.Format, match.Stake)
 		return err
 	}
 

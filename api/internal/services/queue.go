@@ -3,6 +3,10 @@ package services
 import (
 	"context"
 	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
 
 	"kaown-api/internal/models"
 	"kaown-api/internal/redis"
@@ -21,81 +25,205 @@ func GetQueueSize(format string, stake int) (int64, error) {
 	return redis.RedisClient.LLen(context.Background(), queueKey).Result()
 }
 
-func IsUserInQueue(format string, stake int, userID string) (bool, error) {
-	// 1. build the queue key
-	queueKey := GetQueueKey(format, stake)
+// userQueueKey builds the Redis key that tracks which matchmaking queue a player belongs to.
+func userQueueKey(userID string) string {
+	return fmt.Sprintf("user_queue:%s", userID)
+}
 
-	// 2. fetch all entries currently in the queue
-	players, err := redis.RedisClient.LRange(context.Background(), queueKey, 0, -1).Result()
+// SetUserQueue stores the queue a player is currently searching in.
+func SetUserQueue(userID, format string, stake int) error {
+
+	// 1. Save the player's current matchmaking queue.
+	// 2. Format is stored as "format:stake" for easy recovery.
+	queue := fmt.Sprintf("%s:%d", format, stake)
+
+	return redis.RedisClient.Set(
+		context.Background(),
+		userQueueKey(userID),
+		queue,
+		0,
+	).Err()
+}
+
+// ClearUserQueue removes a player's queue index after they leave or get matched.
+func ClearUserQueue(userID string) error {
+
+	// 1. Remove the player's queue index from Redis.
+	return redis.RedisClient.Del(
+		context.Background(),
+		userQueueKey(userID),
+	).Err()
+}
+
+// GetUserQueue retrieves the queue a player currently belongs to.
+func GetUserQueue(userID string) (string, error) {
+
+	// 1. Fetch the stored queue information.
+	return redis.RedisClient.Get(
+		context.Background(),
+		userQueueKey(userID),
+	).Result()
+}
+
+// ParseQueueInfo converts "1v1:500" back into format and stake.
+func ParseQueueInfo(info string) (string, int) {
+
+	// 1. Split the stored queue string.
+	parts := strings.SplitN(info, ":", 2)
+
+	// 2. Return empty values if the format is invalid.
+	if len(parts) != 2 {
+		return "", 0
+	}
+
+	// 3. Convert the stake back into an integer.
+	stake, _ := strconv.Atoi(parts[1])
+
+	// 4. Return both values.
+	return parts[0], stake
+}
+
+func queueMembersKey(format string, stake int) string {
+	return fmt.Sprintf("queue_members:%s:%d", format, stake)
+}
+
+// 1. IsUserInQueue now checks a Redis Set instead of scanning the whole list —
+// faster, AND sets are naturally "one-stamp-only" by nature
+func IsUserInQueue(format string, stake int, userID string) (bool, error) {
+	key := queueMembersKey(format, stake)
+	return redis.RedisClient.SIsMember(context.Background(), key, userID).Result()
+}
+
+// 2. TryJoinQueue does the check-and-add in ONE atomic move — this is the
+// actual fix for the multi-click bug. Even if 5 clicks arrive at once,
+// only ONE of them gets "added=true" back. The other 4 get "false" and
+// just quietly do nothing, instead of all 5 sneaking the same person in.
+func TryJoinQueue(format string, stake int, userID string) (bool, error) {
+	key := queueMembersKey(format, stake)
+	added, err := redis.RedisClient.SAdd(context.Background(), key, userID).Result()
 	if err != nil {
 		return false, err
 	}
-
-	// 3. scan for a matching userID
-	for _, player := range players {
-		if player == userID {
-			return true, nil
-		}
-	}
-
-	// 4. not found
-	return false, nil
+	return added == 1, nil
 }
 
 // RemoveUserFromQueue removes a player from the waiting list
 func RemoveUserFromQueue(format string, stake int, userID string) error {
-	// 1. build the queue key
 	queueKey := GetQueueKey(format, stake)
+	membersKey := queueMembersKey(format, stake)
 
-	// 2. remove first occurrence of userID from the list
-	return redis.RedisClient.LRem(context.Background(), queueKey, 1, userID).Err()
+	if err := redis.RedisClient.LRem(context.Background(), queueKey, 1, userID).Err(); err != nil {
+		return err
+	}
+	return redis.RedisClient.SRem(context.Background(), membersKey, userID).Err()
 }
 
-// MatchPlayers pulls the first two waiting players off the queue and creates a match
+// MatchPlayers continuously pulls live players from the queue until a valid match is created.
 func MatchPlayers(format string, stake int) (*models.Match, error) {
-	// 1. build the queue key
+	// 1. Build the Redis keys used during matchmaking.
 	queueKey := GetQueueKey(format, stake)
+	memebersKey := queueMembersKey(format, stake)
 
-	// 2. need at least 2 players to make a match
-	queueSize, err := GetQueueSize(format, stake)
-	if err != nil {
-		return nil, err
-	}
-	if queueSize < 2 {
-		return nil, nil
+	var player1 string
+	var player2 string
+
+	for {
+		// 2. Check how many players are currently waiting.
+		size, err := GetQueueSize(format, stake)
+		if err != nil {
+			return nil, err
+		}
+
+		// 3. If there aren't enough players, restore player1 (if needed) and stop.
+		if size < 1 || (player1 == "" && size < 2) {
+			if player1 != "" {
+				if err := redis.RedisClient.RPush(
+					context.Background(),
+					queueKey,
+					player1,
+				).Err(); err != nil {
+					return nil, err
+				}
+
+				if err := redis.RedisClient.SAdd(
+					context.Background(),
+					memebersKey,
+					player1,
+				).Err(); err != nil {
+					return nil, err
+				}
+
+			}
+			return nil, nil
+		}
+
+		//4. Pull the next candidate from the queue
+		candidate, err := redis.RedisClient.LPop(
+			context.Background(),
+			queueKey,
+		).Result()
+
+		if err != nil{
+			return nil, err
+		}
+
+
+		//5. verify the player is still alive
+		alive, err := IsPresent(candidate)
+
+		//6. Fail open on Redis heartbeat errors.
+		if err != nil{
+			alive = true
+		}
+
+		//7. Remove disconnected players from queue memebership
+		if !alive{
+			redis.RedisClient.SRem(
+				context.Background(),
+				memebersKey,
+				candidate,
+			)
+			ClearUserQueue(candidate)
+			continue
+		}
+
+		//8. Assign the first available player
+		if player1 == ""{
+			player1 = candidate
+			continue
+		}
+
+		//9. Assign the second player.
+		player2 = candidate
+		break
 	}
 
-	// 3. pop the first two players off the queue
-	player1, err := redis.RedisClient.LPop(context.Background(), queueKey).Result()
-	if err != nil {
-		return nil, err
+	//10.Prevent self matching.
+	if player1 == player2 {
+		redis.RedisClient.RPush(
+			context.Background(),
+			queueKey,
+			player1,
+			player2,
+		)
+		return nil, fmt.Errorf("cannot match player against themselves")
 	}
 
-	player2, err := redis.RedisClient.LPop(
+	//11. Remove both players from the queue memebership set
+	redis.RedisClient.SRem(
 		context.Background(),
-		queueKey,
-	).Result()
+		memebersKey,
+		player1,
+		player2,
+	)
 
-	if err != nil {
-		// restore first player back to queue if second pop fails
-		redis.RedisClient.LPush(context.Background(), queueKey, player1)
-		return nil, err
+	//12. Clear their queue indexes since they're no longer searching.
+	ClearUserQueue(player1)
+	ClearUserQueue(player2)
 
-	}
+	//13. Create the match.
+	return CreateMatch(player1, player2, format, stake)
 
-	// guard: never match a player against themselves
-if player1 == player2 {
-	redis.RedisClient.RPush(context.Background(), queueKey, player1, player2)
-	return nil, fmt.Errorf("cannot match player against themselves")
-}
-
-	// 4. create the match
-	match, err := CreateMatch(player1, player2, format, stake)
-	if err != nil {
-		return nil, err
-	}
-
-	return match, nil
 }
 
 // Helper for removing pending matches
@@ -130,11 +258,120 @@ func RequeueInnocentPlayer(userID string, format string, stake int) error {
 		return nil // already in queue, nothing to do
 	}
 
-	// 3. add player back to the front of the queue
-	return redis.RedisClient.LPush(
+	if err := redis.RedisClient.SAdd(context.Background(), queueMembersKey(format, stake), userID).Err(); err != nil {
+    return err
+}
+
+	// 3. Place the innocent player back at the front of the queue.
+	if err := redis.RedisClient.LPush(
 		context.Background(),
 		queueKey,
 		userID,
-	).Err()
+	).Err(); err != nil {
+		return err
+	}
+
+	//4. Restore the player's queue index for session recovery.
+	return SetUserQueue(userID, format, stake)
+
+}
+
+// 1. Maps format key to how many players a match actually needs.
+// Only 1v1 is reachable from the frontend right now — 2v2/5v5 included
+// so this doesn't silently break if those formats go live later.
+var formatPlayerCount = map[string]int{
+	"1v1": 2,
+	"2v2": 4,
+	"5v5": 10,
+}
+
+// 2. arrivalsKey builds the Redis key tracking join timestamps for a queue —
+// tracks WHEN PLAYERS JOIN, not when matches form, since arrivals are the
+// more honest signal for estimating wait time
+func arrivalsKey(format string, stake int) string {
+	return fmt.Sprintf("arrivals:%s:%d", format, stake)
+}
+
+// 3. RecordArrival logs the timestamp of a player joining this specific queue.
+// Called once per join, regardless of whether a match forms immediately or not.
+
+func RecordArrival(format string, stake int) error {
+
+	key := arrivalsKey(format, stake)
+	now := time.Now().Unix()
+
+	if err := redis.RedisClient.RPush(context.Background(), key, now).Err(); err != nil {
+		return err
+	}
+
+	// 4. MVP cap — keep only the last 5 arrivals, matches the agreed window size
+	return redis.RedisClient.LTrim(context.Background(), key, -5, -1).Err()
+
+}
+
+// 5. GetEstimatedWait calculates a wait estimate in seconds, using the median
+// time-between-arrivals for this queue (median resists distortion from one
+// outlier gap — cheap insurance even on a small 5-slot window), scaled by how
+// many more players are still needed. Arrivals older than 10 minutes are
+// discarded so a queue that was busy earlier but is quiet now doesn't keep
+// reporting a falsely optimistic number.
+
+func GetEstimatedWait(format string, stake int, queueSize int64) (int, error) {
+	playersNeeded, ok := formatPlayerCount[format]
+
+	if !ok {
+		playersNeeded = 2 //safe default for an unrecongized format
+	}
+
+	stillNeeded := playersNeeded - int(queueSize)
+	if stillNeeded < 0 {
+		stillNeeded = 0
+	}
+
+	// 6. PRODUCT DECISION: a player completely alone in the queue always sees
+	// 60s flat, no calculation involved — protects first impression for an
+	// MVP still building up real history.
+	if queueSize <= 1 {
+		return 60, nil
+	}
+
+	key := arrivalsKey(format, stake)
+	raw, err := redis.RedisClient.LRange(context.Background(), key, 0, -1).Result()
+	if err != nil {
+		return 20 * stillNeeded, nil // Redis read failed — don't break the response over a stats lookup
+	}
+
+	// 7. filter out anything older than 10 minutes — keeps the estimate
+	// reflecting CURRENT pace, not stale history from earlier
+
+	cutoff := time.Now().Add(-10 * time.Minute).Unix()
+	var recent []int64
+	for _, r := range raw {
+		ts, _ := strconv.ParseInt(r, 10, 64)
+		if ts >= cutoff {
+			recent = append(recent, ts)
+		}
+	}
+	sort.Slice(recent, func(i, j int) bool { return recent[i] < recent[j] })
+
+	// 8. fewer than 3 recent arrivals — not enough to trust a real median out
+	// of a max-5 window, lighter fallback instead, still scaled by stillNeeded
+	if len(recent) < 3 {
+		return 20 * stillNeeded, nil
+	}
+	// 9. build gaps between consecutive arrivals, take the median gap
+	gaps := make([]int64, 0, len(recent)-1)
+	for i := 1; i < len(recent); i++ {
+		gaps = append(gaps, recent[i]-recent[i-1])
+	}
+	sort.Slice(gaps, func(i, j int) bool { return gaps[i] < gaps[j] })
+	medianGap := gaps[len(gaps)/2]
+
+	estimate := int(medianGap) * stillNeeded
+	if estimate < 0 {
+		estimate = 0
+	}
+
+	return estimate, nil
 
 }

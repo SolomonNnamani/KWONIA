@@ -99,7 +99,9 @@ authRoutes.Get("/google/callback", handlers.GoogleCallback)
 	api.Post("/queue/join", middleware.Protected, handlers.JoinQueue)
 api.Delete("/queue/leave", middleware.Protected, handlers.LeaveQueue)
 api.Get("/match/:id", middleware.Protected, handlers.GetMatchByID)
-api.Post("/match/:id/accept", middleware.Protected, handlers.AcceptMatch)
+api.Post("/match/:id/enter", middleware.Protected, handlers.EnterMatch)
+api.Get("/session/recovery", middleware.Protected, handlers.SessionRecovery)
+api.Post("/queue/heartbeat", middleware.Protected, handlers.Heartbeat)
 	
 
 	api.Get("/ping",handlers.Ping) 

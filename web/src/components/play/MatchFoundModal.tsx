@@ -16,7 +16,9 @@ function AvatarFallback() {
 }
 
 export default function MatchFoundModal() {
+ // console.log("MATCH MODAL");
   const [countdown, setCountdown] = useState(0);
+  const [isEntering, setIsEntering] = useState(false)
   const myUserId = useUserStore((state) => state.id)
   const { currentMatch,setCurrentMatch} = useQueueStore();
   
@@ -28,18 +30,13 @@ const matchExpired = status === "expired";
   
   
 
-  const iAmPlayer1 = currentMatch?.player1 === myUserId
-
+   const iAmPlayer1 = currentMatch?.player1?.id === myUserId;
+ 
   const myPlayer = iAmPlayer1 ? currentMatch?.player1 : currentMatch?.player2;
-const opponentPlayer = iAmPlayer1 ? currentMatch?.player2 : currentMatch?.player1;
-
-  const iAccepted = iAmPlayer1
-  ? player1Accepted
-  : player2Accepted;
-
-  const opponentAccepted = iAmPlayer1
-  ? player2Accepted
-  : player1Accepted
+  const opponentPlayer = iAmPlayer1 ? currentMatch?.player2 : currentMatch?.player1;
+ 
+  const iAccepted = iAmPlayer1 ? player1Accepted : player2Accepted;
+  const opponentAccepted = iAmPlayer1 ? player2Accepted : player1Accepted;
 
 
   //For countdown
@@ -63,48 +60,60 @@ const opponentPlayer = iAmPlayer1 ? currentMatch?.player2 : currentMatch?.player
   }, [currentMatch]);
 
 
-  //For next router and nulling expired
-  useEffect(()=> {
-    if (!currentMatch) return
-
-    if(matchConfirmed){
+  // clears the modal after confirmed/expired states have had a moment to display
+  useEffect(() => {
+    if (!currentMatch) return;
+ 
+    if (matchConfirmed) {
       const timer = setTimeout(() => {
-        //TODO: Phase 3 transition
-        // Replace this with Phase 3 navigation when it's built.
-      },1200)
-      return () => clearTimeout(timer)
+        // TODO: Phase 3 — replace with real navigation into the game once built
+      }, 1200);
+      return () => clearTimeout(timer);
     }
-
-    if(matchExpired){
-      const timer = setTimeout(()=> {
-        setCurrentMatch(null)
+ 
+    if (matchExpired) {
+      const timer = setTimeout(() => {
+        setCurrentMatch(null);
       }, 2000);
-      return () =>clearTimeout(timer)
+      return () => clearTimeout(timer);
     }
+  }, [currentMatch, matchConfirmed, matchExpired, setCurrentMatch]);
+ 
 
 
-  }, [currentMatch, matchConfirmed, matchExpired])
 
-  const handleAccept = async ()=> {
+  const handleEnterMatch = async ()=> {
     if (!currentMatch) return;
     if (countdown <=0 ) return
-    if (iAccepted) return //Prevent duplicate requests
+    if (iAccepted || isEntering) return //Prevent duplicate requests
+
+    setIsEntering(true); // lock immediately, before the network round trip
 
     try{
       await api.post(
-        `/api/match/${currentMatch.id}/accept`);
+        `/api/match/${currentMatch.id}/enter`);
     }catch(err){
-      console.error(err)
+       console.error(err);
+      setIsEntering(false); // failed — release the lock so they can retry
     }
-
+ // on success we intentionally leave isEntering true; iAccepted will take
+    // over once the MATCH_ACCEPTED event lands, and the modal transitions anyway
   }
 
+
+  // reset the local lock whenever a new match comes in, so it doesn't leak
+  // across matches (e.g. after a decline/requeue cycle)
+  useEffect(() => {
+    setIsEntering(false);
+  }, [currentMatch?.id]);
+
+ 
   if (!currentMatch) return null;
 
 
   
 
-  return (
+   return (
     <AnimatePresence>
       <motion.div
         initial={{ opacity: 0 }}
@@ -121,92 +130,80 @@ const opponentPlayer = iAmPlayer1 ? currentMatch?.player2 : currentMatch?.player
           >
             Match Found
           </motion.p>
-
+ 
           {/* Players */}
           <div className="flex items-center gap-8 sm:gap-16">
             <div className="flex flex-col items-center">
-             <div
-  className={`
-    h-20
-    w-20
-    overflow-hidden
-    rounded-full
-    transition-all
-    duration-300
-
-    ${
-      iAccepted
-        ? "border-green-400 shadow-[0_0_25px_rgba(74,222,128,.5)] opacity-100"
-        : "border-white/10 opacity-50"
-    }
-  `}
->
-  <AvatarFallback />
-</div>
-              <p className="mt-3 text-white font-semibold">{myPlayer}  </p>
+              <div
+                className={`
+                  h-20 w-20 overflow-hidden rounded-full transition-all duration-300
+                  ${
+                    iAccepted
+                      ? "border-green-400 shadow-[0_0_25px_rgba(74,222,128,.5)] opacity-100"
+                      : "border-white/10 opacity-50"
+                  }
+                `}
+              >
+                <AvatarFallback />
+              </div>
+              {/* was rendering the whole player object before — .username is the actual display value */}
+              <p className="mt-3 text-white font-semibold">{myPlayer?.username}</p>
             </div>
-
-            <h1
-              className="text-5xl font-black text-[#F5A623]"
-              
-            >
-              VS
-            </h1>
-
+ 
+            <h1 className="text-5xl font-black text-[#F5A623]">VS</h1>
+ 
             <div className="flex flex-col items-center">
-            <div
-  className={`
-    h-20
-    w-20
-    overflow-hidden
-    rounded-full
-    transition-all
-    duration-300
-
-    ${
-      opponentAccepted
-        ? "border-green-400 shadow-[0_0_25px_rgba(74,222,128,.5)] opacity-100"
-        : "border-white/10 opacity-50"
-    }
-  `}
->
-  <AvatarFallback />
-</div>
-              <p className="mt-3 text-white/70 font-semibold">{opponentPlayer}  </p>
+              <div
+                className={`
+                  h-20 w-20 overflow-hidden rounded-full transition-all duration-300
+                  ${
+                    opponentAccepted
+                      ? "border-green-400 shadow-[0_0_25px_rgba(74,222,128,.5)] opacity-100"
+                      : "border-white/10 opacity-50"
+                  }
+                `}
+              >
+                <AvatarFallback />
+              </div>
+              <p className="mt-3 text-white/70 font-semibold">{opponentPlayer?.username}</p>
             </div>
           </div>
-
+ 
           {/* Countdown */}
           <div className="mt-12 flex flex-col items-center">
-            <div className={`
-    flex h-24 w-24 items-center justify-center rounded-full border-4 transition-colors
-
-    ${
-      matchConfirmed
-        ? "border-green-500"
-        : matchExpired
-        ? "border-red-500"
-        : "border-purple-500"
-    }
-  `}>
+            <div
+              className={`
+                flex h-24 w-24 items-center justify-center rounded-full border-4 transition-colors
+                ${
+                  matchConfirmed
+                    ? "border-green-500"
+                    : matchExpired
+                    ? "border-red-500"
+                    : "border-purple-500"
+                }
+              `}
+            >
               <span className="text-3xl font-bold text-white">{countdown}</span>
             </div>
-
-           <p className="mt-3 text-sm text-white/50">
-  {matchConfirmed
-    ? "Match confirmed"
-    : matchExpired
-    ? "Match expired"
-    : "Waiting for confirmation"}
-</p>
+ 
+            <p className="mt-3 text-sm text-white/50">
+              {matchConfirmed
+                ? "Match confirmed"
+                : matchExpired
+                ? "Match expired"
+                : "Waiting for confirmation"}
+            </p>
           </div>
-
-          {/* Accept */}
-          <button 
-          onClick={handleAccept}
-          disabled={iAccepted || countdown <= 0} 
-          className={`mt-12 w-full max-w-sm rounded-xl py-4 font-bold text-white kaown-gradient transition-all ${iAccepted || countdown <= 0 ? "opacity-60 cursor-not-allowed" : ""}`}>
-            Accept Match
+ 
+          {/* Enter Match — no decline button by design, timeout-only prevents cooldown-dodging */}
+          <button
+            onClick={handleEnterMatch}
+            disabled={iAccepted || isEntering || countdown <= 0}
+            className={`mt-12 w-full max-w-sm rounded-xl py-4 font-bold text-white kaown-gradient transition-all ${
+              iAccepted || isEntering || countdown <= 0 ? "opacity-60 cursor-not-allowed" : ""
+            }`}
+          >
+            {isEntering && !iAccepted ? "Entering..." : "Enter Match"}
           </button>
         </div>
       </motion.div>

@@ -1,17 +1,9 @@
 "use client";
-import { useEffect } from "react";
 import { usePing } from "@/hooks/usePing";
 import Image from "next/image";
 import { motion } from "motion/react";
 import Modal from "./Modal";
 import { useMatchStore } from "@/store/play/matchStore";
-import api from "@/lib/axios";
-import {
-  connectWebSocket,
-  disconnectWebSocket,
-  setMessageHandler,
-} from "@/lib/websocket";
-
 import { useQueueStore } from "@/store/play/queueStore";
 
 export default function Play() {
@@ -27,25 +19,17 @@ export default function Play() {
     setError,
     setSelectedTierIndex,
   } = useMatchStore();
-   const handleWebSocketMessage = useQueueStore((state) => state.handleWebSocketMessage)
 
-   useEffect(() => {
+  // block picking a new format while already searching or holding a match —
+  // backend rejects this too, this just makes the reason visible upfront
+  // instead of the player discovering it via a failed click
+  const alreadyBusy = useQueueStore((state) => state.queueActive || !!state.currentMatch);
 
- //Register the store as the receiver of websocket events
-    setMessageHandler(handleWebSocketMessage);
-
-    //Open websocket connection
-    connectWebSocket();
-
-    //Cleanup when component unmounts
-    return () => {
-      disconnectWebSocket()
-    }
-
-
-   },[handleWebSocketMessage])
-
-  
+  // WS connect/disconnect + message handler wiring moved to AuthInitializer —
+  // this component used to open/close the socket itself, which meant a player
+  // navigating away from /play mid-search stopped receiving MATCH_FOUND until
+  // they came back. The socket is now owned at (app)/layout.tsx level instead,
+  // so it stays alive across every route under (app).
 
   /* useEffect(() => {
     const fetchFormats = async () => {
@@ -62,8 +46,6 @@ export default function Play() {
 
     fetchFormats();
   }, [setFormats, setIsLoading, setError]);*/
-
- 
 
   return (
     <div className="relative min-h-screen px-4 py-6 bg-white dark:bg-[#0B1120] pb-40 sm:pb-20 ">
@@ -92,17 +74,27 @@ export default function Play() {
       </div>
 
       {/* Format Cards */}
+      {alreadyBusy && (
+        <p className="mb-4 text-xs font-medium text-amber-500 dark:text-amber-400">
+          You're already searching or in a match — leave your current queue to pick a new format.
+        </p>
+      )}
       <div className="flex flex-col gap-4 md:flex-row">
         {formats.map((format, i) => (
           <motion.div
             key={format.id}
-            onClick={() => setSelectedFormat(format.formatKey)}
+            onClick={() => {
+              if (alreadyBusy) return;
+              setSelectedFormat(format.formatKey);
+            }}
             initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
+            animate={{ opacity: alreadyBusy ? 0.4 : 1, y: 0 }}
             transition={{ delay: i * 0.08, duration: 0.35, ease: "easeOut" }}
-            whileHover={{ scale: 1.025 }}
-            whileTap={{ scale: 0.98 }}
-            className="relative w-full h-72 rounded-2xl overflow-hidden cursor-pointer group bg-gradient-to-br from-purple-900 via-[#0B1120] to-purple-950"
+            whileHover={alreadyBusy ? {} : { scale: 1.025 }}
+            whileTap={alreadyBusy ? {} : { scale: 0.98 }}
+            className={`relative w-full h-72 rounded-2xl overflow-hidden group bg-gradient-to-br from-purple-900 via-[#0B1120] to-purple-950 ${
+              alreadyBusy ? "cursor-not-allowed" : "cursor-pointer"
+            }`}
           >
             {/* BG Image */}
             <Image

@@ -12,6 +12,36 @@ import (
 	"time"
 )
 
+// userMatchKey builds the Redis key that tracks which match a player currently belongs to.
+func userMatchKey(userID string) string {
+	return fmt.Sprintf("user_match:%s", userID)
+}
+
+// SetUserMatch stores the match a player is currently participating in.
+func SetUserMatch(userID, matchID string) error {
+	// 1. Save the player's active match for quick session recovery.
+
+	return redis.RedisClient.Set(context.Background(), userMatchKey(userID), matchID, 24*time.Hour).Err()
+}
+
+// ClearUserMatch removes a player's active match index.
+func ClearUserMatch(userID string) error {
+	// 1. Remove the player's active match reference.
+	return redis.RedisClient.Del(
+		context.Background(),
+		userMatchKey(userID),
+	).Err()
+}
+
+// GetUserMatch retrieves the active match a player belongs to.
+func GetUserMatch(userID string) (string, error) {
+	// 1. Fetch the player's active match.
+	return redis.RedisClient.Get(
+		context.Background(),
+		userMatchKey(userID),
+	).Result()
+}
+
 // CreateMatch pairs two players and stores the match state in Redis
 func CreateMatch(player1, player2, format string, stake int) (*models.Match, error) {
 	// 1. build match object with a fresh UUID
@@ -45,10 +75,33 @@ func CreateMatch(player1, player2, format string, stake int) (*models.Match, err
 		return nil, err
 	}
 
-	// 5. notify both players via websocket that a match was found
+	//5. Index player one's active match for fast session recovery.
+	if err := SetUserMatch(match.Player1, match.ID); err != nil {
+		log.Printf(
+			"failed to index match for player1 (%s): %v",
+			match.Player1,
+			err,
+		)
+	}
+
+	// 6. Index player two's active match for fast session recovery.
+	if err := SetUserMatch(match.Player2, match.ID); err != nil {
+		log.Printf(
+			"failed to index match for player2 (%s): %v",
+			match.Player2,
+			err,
+		)
+	}
+
+	// 7. notify both players via websocket that a match was found
+	response, err := BuildMatchResponse(match)
+	if err != nil {
+		return nil, err
+	}
+
 	matchFoundEvent := ws.Event{
 		Type: ws.EventMatchFound,
-		Data: match,
+		Data: response,
 	}
 
 	// player may simply be offline (no active websocket connection) — log but don't fail match creation over it
@@ -60,7 +113,7 @@ func CreateMatch(player1, player2, format string, stake int) (*models.Match, err
 		log.Printf("failed to notify player2 (%s) of match found: %v", match.Player2, err)
 	}
 
-	// 6. return the match
+	// 8. return the match
 	return match, nil
 }
 
@@ -102,11 +155,16 @@ func SaveMatch(match *models.Match) error {
 
 }
 
-// Accept match invitation
-// AcceptMatch records a player's acceptance and notifies both players accordingly
-func AcceptMatch(matchID string, userID string) (*models.Match, error) {
 
-	// 1. fetch the match
+// acceptanceKey builds the Redis key storing per-player acceptance flags to prevent concurrent match update race conditions.
+func acceptanceKey(matchID string) string {
+	return fmt.Sprintf("match:%s:acceptance", matchID)
+}
+
+// EnterMatch records a player's confirmation and progresses the match when everyone has entered.
+func EnterMatch(matchID string, userID string) (*models.Match, error) {
+
+	// 1. Load the match from Redis.
 	match, err := GetMatch(matchID)
 	if err != nil {
 		return nil, err
@@ -122,36 +180,54 @@ func AcceptMatch(matchID string, userID string) (*models.Match, error) {
 		return nil, fmt.Errorf("user not in match")
 	}
 
-	// 4. reject duplicate acceptance
-	if userID == match.Player1 && match.Player1Accepted {
-		return nil, fmt.Errorf("player already accepted")
-	}
-	if userID == match.Player2 && match.Player2Accepted {
-		return nil, fmt.Errorf("player already accepted")
-	}
-
-	// 5. update acceptance state for whichever player accepted
-	if userID == match.Player1 {
-		match.Player1Accepted = true
-	}
+	// 4. work out which acceptance slot this user owns
+	field := "player1"
 	if userID == match.Player2 {
-		match.Player2Accepted = true
+		field = "player2"
 	}
 
-	// 6. mark confirmed once both have accepted
+	// 5. HSetNX only writes if the field is unset — this single atomic call
+	// both records the accept and rejects a duplicate accept, replacing the
+	// old separate "check bool, then set bool" steps that raced each other.
+	set, err := redis.RedisClient.HSetNX(context.Background(), acceptanceKey(match.ID), field, "true").Result()
+	if err != nil {
+		return nil, err
+	}
+	if !set {
+		return nil, fmt.Errorf("player already accepted")
+	}
+
+	// 6. keep the acceptance hash alive no longer than the match itself
+	redis.RedisClient.Expire(context.Background(), acceptanceKey(match.ID), 24*time.Hour)
+
+	// 7. read back both flags fresh from Redis — never trust the in-memory
+	// copy from step 1, since the other player may have accepted concurrently
+	accepted, err := redis.RedisClient.HGetAll(context.Background(), acceptanceKey(match.ID)).Result()
+	if err != nil {
+		return nil, err
+	}
+	match.Player1Accepted = accepted["player1"] == "true"
+	match.Player2Accepted = accepted["player2"] == "true"
+
+	// 8. mark confirmed once both have accepted
 	if match.Player1Accepted && match.Player2Accepted {
 		match.Status = "confirmed"
 	}
 
-	// 7. persist updated match state
+	// 9. persist updated match state
 	if err := SaveMatch(match); err != nil {
 		return nil, err
 	}
 
-	// 8. notify both players that acceptance state changed
+	// 10. notify both players that acceptance state changed
+	response, err := BuildMatchResponse(match)
+	if err != nil {
+		return nil, err
+	}
+
 	acceptedEvent := ws.Event{
 		Type: ws.EventMatchAccepted,
-		Data: match,
+		Data: response,
 	}
 	if err := ws.HubInstance.SendToUser(match.Player1, acceptedEvent); err != nil {
 		log.Printf("failed to notify player1 (%s) of match accepted: %v", match.Player1, err)
@@ -160,7 +236,7 @@ func AcceptMatch(matchID string, userID string) (*models.Match, error) {
 		log.Printf("failed to notify player2 (%s) of match accepted: %v", match.Player2, err)
 	}
 
-	// 9. if both accepted, stop expiration tracking and notify both players of confirmation
+	// 11. if both accepted, stop expiration tracking and notify both players of confirmation
 	if match.Status == "confirmed" {
 		if err := RemovePendingMatch(match.ID); err != nil {
 			return nil, err
@@ -168,7 +244,7 @@ func AcceptMatch(matchID string, userID string) (*models.Match, error) {
 
 		confirmedEvent := ws.Event{
 			Type: ws.EventMatchConfirmed,
-			Data: match,
+			Data: response,
 		}
 		if err := ws.HubInstance.SendToUser(match.Player1, confirmedEvent); err != nil {
 			log.Printf("failed to notify player1 (%s) of match confirmed: %v", match.Player1, err)

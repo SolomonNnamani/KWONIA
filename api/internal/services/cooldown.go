@@ -35,3 +35,16 @@ func IsOnCooldown(userID string) (bool, error) {
 	return exists > 0, nil
 
 }
+
+
+func GetCooldownRemaining(userID string) (int, error) {
+	key := fmt.Sprintf("cooldown:%s", userID)
+	ttl, err := redis.RedisClient.TTL(context.Background(), key).Result()
+	if err != nil {
+		return 0, err
+	}
+	if ttl < 0 {
+		return 0, nil
+	}
+	return int(ttl.Seconds()), nil
+}
