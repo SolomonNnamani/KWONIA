@@ -16,61 +16,67 @@ function AvatarFallback() {
 }
 
 export default function MatchFoundModal() {
- // console.log("MATCH MODAL");
   const [countdown, setCountdown] = useState(0);
-  const [isEntering, setIsEntering] = useState(false)
-  const myUserId = useUserStore((state) => state.id)
-  const { currentMatch,setCurrentMatch} = useQueueStore();
-  
+  // local optimistic lock — iAccepted (below) only flips true once a fresh
+  // MATCH_ACCEPTED event round-trips back from the server, which has real
+  // latency. Without this, rapid double-clicks fired duplicate /enter calls
+  // before that event landed, producing the "already accepted" 400s seen in testing.
+  const [isEntering, setIsEntering] = useState(false);
+  const myUserId = useUserStore((state) => state.id);
+  const { currentMatch, setCurrentMatch } = useQueueStore();
+
   const status = currentMatch?.status;
   const matchConfirmed = status === "confirmed";
-const matchExpired = status === "expired";
+  const matchExpired = status === "expired";
   const player1Accepted = currentMatch?.player1Accepted;
   const player2Accepted = currentMatch?.player2Accepted;
-  
-  
 
-   const iAmPlayer1 = currentMatch?.player1?.id === myUserId;
- 
+  // player1/player2 are now full MatchPlayer objects ({id, username, ...}),
+  // not raw ID strings — comparing the whole object against myUserId was
+  // always false and silently made every player think they were player2
+  const iAmPlayer1 = currentMatch?.player1?.id === myUserId;
+
   const myPlayer = iAmPlayer1 ? currentMatch?.player1 : currentMatch?.player2;
   const opponentPlayer = iAmPlayer1 ? currentMatch?.player2 : currentMatch?.player1;
- 
+
   const iAccepted = iAmPlayer1 ? player1Accepted : player2Accepted;
   const opponentAccepted = iAmPlayer1 ? player2Accepted : player1Accepted;
 
-
-  //For countdown
+  // countdown — always derived from server expiresAt, never a fresh local timer.
+  // Only ticks while the match is actually still awaiting confirmation —
+  // once it flips to confirmed/expired, this stops updating so the frozen
+  // number doesn't visually contradict the "Match confirmed" text sitting
+  // right next to it (both accepting stops the clock immediately on the
+  // backend already; this just makes the frontend stop pretending it's
+  // still counting down toward something that already resolved).
   useEffect(() => {
     if (!currentMatch) return;
+    if (currentMatch.status !== "waiting_confirmation") return;
 
     const updateCountdown = () => {
       const seconds = Math.max(
         0,
-        Math.ceil((currentMatch.expiresAt * 1000 - Date.now()) / 1000)
+        Math.ceil((currentMatch.expiresAt * 1000 - Date.now()) / 1000),
       );
-
-      setCountdown(seconds)
-    }
+      setCountdown(seconds);
+    };
 
     updateCountdown();
-
-    const interval = setInterval(updateCountdown, 1000)
-
-    return () => clearInterval(interval)
+    const interval = setInterval(updateCountdown, 1000);
+    return () => clearInterval(interval);
   }, [currentMatch]);
-
 
   // clears the modal after confirmed/expired states have had a moment to display
   useEffect(() => {
     if (!currentMatch) return;
- 
+
     if (matchConfirmed) {
       const timer = setTimeout(() => {
         // TODO: Phase 3 — replace with real navigation into the game once built
       }, 1200);
       return () => clearTimeout(timer);
     }
- 
+
     if (matchExpired) {
       const timer = setTimeout(() => {
         setCurrentMatch(null);
@@ -78,28 +84,22 @@ const matchExpired = status === "expired";
       return () => clearTimeout(timer);
     }
   }, [currentMatch, matchConfirmed, matchExpired, setCurrentMatch]);
- 
 
-
-
-  const handleEnterMatch = async ()=> {
+  const handleEnterMatch = async () => {
     if (!currentMatch) return;
-    if (countdown <=0 ) return
-    if (iAccepted || isEntering) return //Prevent duplicate requests
+    if (countdown <= 0) return;
+    if (iAccepted || isEntering) return; // prevent duplicate requests
 
     setIsEntering(true); // lock immediately, before the network round trip
-
-    try{
-      await api.post(
-        `/api/match/${currentMatch.id}/enter`);
-    }catch(err){
-       console.error(err);
+    try {
+      await api.post(`/api/match/${currentMatch.id}/enter`);
+    } catch (err) {
+      console.error(err);
       setIsEntering(false); // failed — release the lock so they can retry
     }
- // on success we intentionally leave isEntering true; iAccepted will take
+    // on success we intentionally leave isEntering true; iAccepted will take
     // over once the MATCH_ACCEPTED event lands, and the modal transitions anyway
-  }
-
+  };
 
   // reset the local lock whenever a new match comes in, so it doesn't leak
   // across matches (e.g. after a decline/requeue cycle)
@@ -107,13 +107,9 @@ const matchExpired = status === "expired";
     setIsEntering(false);
   }, [currentMatch?.id]);
 
- 
   if (!currentMatch) return null;
 
-
-  
-
-   return (
+  return (
     <AnimatePresence>
       <motion.div
         initial={{ opacity: 0 }}
@@ -130,7 +126,7 @@ const matchExpired = status === "expired";
           >
             Match Found
           </motion.p>
- 
+
           {/* Players */}
           <div className="flex items-center gap-8 sm:gap-16">
             <div className="flex flex-col items-center">
@@ -149,9 +145,9 @@ const matchExpired = status === "expired";
               {/* was rendering the whole player object before — .username is the actual display value */}
               <p className="mt-3 text-white font-semibold">{myPlayer?.username}</p>
             </div>
- 
+
             <h1 className="text-5xl font-black text-[#F5A623]">VS</h1>
- 
+
             <div className="flex flex-col items-center">
               <div
                 className={`
@@ -168,7 +164,7 @@ const matchExpired = status === "expired";
               <p className="mt-3 text-white/70 font-semibold">{opponentPlayer?.username}</p>
             </div>
           </div>
- 
+
           {/* Countdown */}
           <div className="mt-12 flex flex-col items-center">
             <div
@@ -185,7 +181,7 @@ const matchExpired = status === "expired";
             >
               <span className="text-3xl font-bold text-white">{countdown}</span>
             </div>
- 
+
             <p className="mt-3 text-sm text-white/50">
               {matchConfirmed
                 ? "Match confirmed"
@@ -194,7 +190,7 @@ const matchExpired = status === "expired";
                 : "Waiting for confirmation"}
             </p>
           </div>
- 
+
           {/* Enter Match — no decline button by design, timeout-only prevents cooldown-dodging */}
           <button
             onClick={handleEnterMatch}

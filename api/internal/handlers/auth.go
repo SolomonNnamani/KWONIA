@@ -15,6 +15,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 
 	"kaown-api/internal/auth"
+	"kaown-api/internal/services"
 	"kaown-api/internal/config"
 	"kaown-api/internal/database"
 	"kaown-api/internal/email"
@@ -547,6 +548,24 @@ func ResetPassword(c *fiber.Ctx) error {
 }
 
 func Logout(c *fiber.Ctx) error {
+	// userID from the authenticated cookie (middleware.Protected already
+	// validated this before the request reached here)
+	userID := c.Locals("userID").(string)
+
+	// logging out is a deliberate, clean exit — proactively pull the player
+	// out of any active queue so a future login never silently resumes a
+	// search they explicitly walked away from. Anything NOT covered by this
+	// (token expiring naturally, malfunctions, crashes) is already handled by
+	// presence TTL + the ghost sweep worker within about a minute regardless —
+	// this is purely the "make the common explicit-logout case instant" path.
+	if queueInfo, err := services.GetUserQueue(userID); err == nil && queueInfo != "" {
+		format, stake, _ := services.ParseQueueInfo(queueInfo)
+		if err := services.RemoveUserFromQueue(format, stake, userID); err != nil {
+			log.Printf("logout: failed to remove %s from queue: %v", userID, err)
+		}
+		services.ClearUserQueue(userID)
+	}
+
 	// 1. Get refresh token from cookie
 	refreshToken := c.Cookies("refresh_token")
 

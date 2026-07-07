@@ -13,6 +13,7 @@ type QueueRecovery struct {
 	Format               string `json:"format"`
 	Stake                int    `json:"stake"`
 	EstimatedWaitSeconds int    `json:"estimatedWaitSeconds"`
+	JoinedAt             int64  `json:"joinedAt"`
 }
 
 // CooldownRecovery represents an active cooldown.

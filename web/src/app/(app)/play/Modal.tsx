@@ -8,7 +8,7 @@ import { HiLightningBolt } from "react-icons/hi";
 import { useMatchStore } from "@/store/play/matchStore";
 import type { FormatKey } from "@/store/play/matchStore";
 import { useRouter } from "next/navigation";
-import { useQueueStore } from "@/store/play/queueStore";
+import { useQueueStore, useCooldownRemaining  } from "@/store/play/queueStore";
 import api from "@/lib/axios";
 import { toast } from "sonner";
 import axios from "axios";
@@ -41,7 +41,16 @@ export default function Modal({ format, onClose }: ModalProps) {
   const router = useRouter();
 
   // Pull everything from store
-  const { startQueue, cooldownRemaining, setCooldownRemaining, queueActive, currentMatch } = useQueueStore();
+  const { startQueue, setCooldownExpiresAt, queueActive, currentMatch } = useQueueStore();
+
+  
+  // derived from a real timestamp now — no local interval to manage here at
+  // all, this just reads whatever the shared clock says, correct on mount,
+  // correct after a refresh, correct regardless of what else is on screen
+  const cooldownRemaining = useCooldownRemaining();
+
+
+
   const {
     isLoading,
     error,
@@ -65,34 +74,11 @@ export default function Modal({ format, onClose }: ModalProps) {
   // just the frontend making the reason visible instead of a confusing 400
   const alreadyBusy = queueActive || !!currentMatch;
 
-  // immediate cooldown warning the moment the modal opens — previously this
-  // only surfaced after selecting a tier, clicking "Find Opponent," and
-  // getting rejected. If cooldown is already known (from session recovery or
-  // an earlier rejection this session), tell them right away instead of
-  // making them discover it by failing an action first.
-  useEffect(() => {
-    if (cooldownRemaining > 0) {
-      toast.error(
-        `You're on cooldown for ${cooldownRemaining}s — this happens after missing a previous match confirmation.`,
-      );
-    }
-  },[])
+  
 
-
-
-  // ticks down the SHARED store value now — this is the single source of
-  // truth cooldown, not a local copy that only Modal.tsx knows about
-  useEffect(() => {
-    if (cooldownRemaining <= 0) return;
-    const interval = setInterval(() => {
-      setCooldownRemaining(Math.max(0, cooldownRemaining - 1));
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [cooldownRemaining, setCooldownRemaining]);
-
-  const handlePrimaryAction = async () => {
-    if (!selectedTier || isJoining || alreadyBusy) return; // blocks a second click immediately — no network round trip needed to stop it
-
+   const handlePrimaryAction = async () => {
+    if (!selectedTier || isJoining || alreadyBusy) return;
+ 
     if (info.isTeam) {
       // create lobby later
     } else {
@@ -102,29 +88,26 @@ export default function Modal({ format, onClose }: ModalProps) {
           format,
           stake: selectedTier.gk,
         });
-
-        const estimatedWait = response.data.data.estimatedWait;
-        startQueue(format, selectedTier.gk, estimatedWait);
+ 
+        const { estimatedWait, joinedAt } = response.data.data;
+        startQueue(format, selectedTier.gk, estimatedWait, joinedAt);
         onClose();
       } catch (error) {
         if (axios.isAxiosError(error)) {
           const data = error.response?.data;
-          // backend says "you're on cooldown" — write to the shared store value,
-          // not a local one, so this stays in sync everywhere else too
-          if (data?.data?.cooldownRemaining) {
-            setCooldownRemaining(data.data.cooldownRemaining);
+          // now storing the real expiresAt timestamp, not a raw countdown —
+          // CooldownBanner (layout-level) will pick this up immediately too,
+          // not just this modal
+          if (data?.data?.cooldownExpiresAt) {
+            setCooldownExpiresAt(data.data.cooldownExpiresAt);
           }
-
-
-
-           if (data?.data?.reason === "already_in_queue") {
+          if (data?.data?.reason === "already_in_queue") {
             toast.error("You're already searching for a match.");
           } else if (data?.data?.reason === "already_in_match") {
             toast.error("You already have a match awaiting confirmation.");
           } else {
             toast.error(data?.message || "Couldn't join queue");
           }
-
         } else {
           toast.error("Something went wrong");
         }
@@ -181,12 +164,17 @@ export default function Modal({ format, onClose }: ModalProps) {
  
         <p className="text-xs text-gray-500 dark:text-white/40 mb-4 pl-6">{info.tagline}</p>
  
-        {/* inline "already busy" banner — a clearer, always-visible reason
-            rather than only surfacing via a toast after a failed click */}
         {alreadyBusy && (
           <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-300">
             You're already {currentMatch ? "in a match" : "searching for a match"}. Leave your
             current queue before joining another.
+          </div>
+        )}
+ 
+        {cooldownRemaining > 0 && (
+          <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-300">
+            You're on cooldown for missing a previous match confirmation. Available again in{" "}
+            {cooldownRemaining}s.
           </div>
         )}
  
@@ -291,9 +279,7 @@ export default function Modal({ format, onClose }: ModalProps) {
           <button
             disabled={selectedTierIndex === null || isJoining || cooldownRemaining > 0 || alreadyBusy}
             className={`w-full py-3.5 rounded-xl font-bold text-sm text-white transition-all duration-200 disabled:opacity-30 disabled:cursor-not-allowed ${
-              cooldownRemaining > 0
-                ? "bg-red-600 animate-pulse"
-                : "kaown-gradient"
+              cooldownRemaining > 0 ? "bg-red-600 animate-pulse" : "kaown-gradient"
             }`}
             onClick={handlePrimaryAction}
           >

@@ -23,6 +23,7 @@ func main() {
 	redis.ConnectRedis()
 	email.ConnectResend()
 	go workers.StartExpirationWorker()  // starts background worker that checks pending matches
+	go workers.StartGhostSweepWorker()  // starts background worker that evicts presence-expired queue entries
 	app := fiber.New()
 
 	//CoRs must be first

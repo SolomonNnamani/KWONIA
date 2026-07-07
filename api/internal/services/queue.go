@@ -25,24 +25,26 @@ func GetQueueSize(format string, stake int) (int64, error) {
 	return redis.RedisClient.LLen(context.Background(), queueKey).Result()
 }
 
+func queueMembersKey(format string, stake int) string {
+	return fmt.Sprintf("queue_members:%s:%d", format, stake)
+}
+
 // userQueueKey builds the Redis key that tracks which matchmaking queue a player belongs to.
 func userQueueKey(userID string) string {
 	return fmt.Sprintf("user_queue:%s", userID)
 }
 
-// SetUserQueue stores the queue a player is currently searching in.
-func SetUserQueue(userID, format string, stake int) error {
-
-	// 1. Save the player's current matchmaking queue.
-	// 2. Format is stored as "format:stake" for easy recovery.
-	queue := fmt.Sprintf("%s:%d", format, stake)
-
-	return redis.RedisClient.Set(
-		context.Background(),
-		userQueueKey(userID),
-		queue,
-		0,
-	).Err()
+// SetUserQueue records which queue a user joined AND when — the timestamp is
+// the actual fix behind the 3-minute "still searching?" dialog being reliable
+// across a refresh. Previously the frontend only had Date.now() at whatever
+// moment session recovery happened to run, which reset to "now" on every
+// reload instead of reflecting the real original join time. Returns the
+// stamped joinedAt so callers (JoinQueue's response) can hand it to the frontend.
+func SetUserQueue(userID, format string, stake int) (int64, error) {
+	joinedAt := time.Now().Unix()
+	val := fmt.Sprintf("%s:%d:%d", format, stake, joinedAt)
+	err := redis.RedisClient.Set(context.Background(), userQueueKey(userID), val, 0).Err()
+	return joinedAt, err
 }
 
 // ClearUserQueue removes a player's queue index after they leave or get matched.
@@ -65,27 +67,20 @@ func GetUserQueue(userID string) (string, error) {
 	).Result()
 }
 
-// ParseQueueInfo converts "1v1:500" back into format and stake.
-func ParseQueueInfo(info string) (string, int) {
 
-	// 1. Split the stored queue string.
-	parts := strings.SplitN(info, ":", 2)
 
-	// 2. Return empty values if the format is invalid.
-	if len(parts) != 2 {
-		return "", 0
+// ParseQueueInfo splits "1v1:500:1751234567" back into format, stake, and joinedAt
+func ParseQueueInfo(info string) (string, int, int64) {
+	parts := strings.SplitN(info, ":", 3)
+	if len(parts) != 3 {
+		return "", 0, 0
 	}
-
-	// 3. Convert the stake back into an integer.
 	stake, _ := strconv.Atoi(parts[1])
-
-	// 4. Return both values.
-	return parts[0], stake
+	joinedAt, _ := strconv.ParseInt(parts[2], 10, 64)
+	return parts[0], stake, joinedAt
 }
 
-func queueMembersKey(format string, stake int) string {
-	return fmt.Sprintf("queue_members:%s:%d", format, stake)
-}
+
 
 // 1. IsUserInQueue now checks a Redis Set instead of scanning the whole list —
 // faster, AND sets are naturally "one-stamp-only" by nature
@@ -246,34 +241,26 @@ func AddPendingMatch(matchID string) error {
 
 // RequeueInnocentPlayer puts a player back at the front of the queue
 func RequeueInnocentPlayer(userID string, format string, stake int) error {
-	//1. build queue key
 	queueKey := GetQueueKey(format, stake)
-
-	//2. guard against duplicate entries — skip if already in queue somehow
+ 
 	exists, err := IsUserInQueue(format, stake, userID)
 	if err != nil {
 		return err
 	}
 	if exists {
-		return nil // already in queue, nothing to do
+		return nil
 	}
-
+ 
 	if err := redis.RedisClient.SAdd(context.Background(), queueMembersKey(format, stake), userID).Err(); err != nil {
-    return err
-}
-
-	// 3. Place the innocent player back at the front of the queue.
-	if err := redis.RedisClient.LPush(
-		context.Background(),
-		queueKey,
-		userID,
-	).Err(); err != nil {
 		return err
 	}
-
-	//4. Restore the player's queue index for session recovery.
-	return SetUserQueue(userID, format, stake)
-
+ 
+	if err := redis.RedisClient.LPush(context.Background(), queueKey, userID).Err(); err != nil {
+		return err
+	}
+ 
+	_, err = SetUserQueue(userID, format, stake)
+	return err
 }
 
 // 1. Maps format key to how many players a match actually needs.

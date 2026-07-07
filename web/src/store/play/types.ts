@@ -36,10 +36,12 @@ export interface SessionRecoveryQueue {
   format: FormatKey;
   stake: number;
   estimatedWaitSeconds: number;
+  joinedAt: number; // unix seconds — the real original join time, not an approximation
 }
 
 export interface SessionRecoveryCooldown {
   remainingSeconds: number;
+  expiresAt: number; // unix seconds — derive remaining time from this, not a decrementing counter
 }
 
 export interface SessionRecoveryResponse {

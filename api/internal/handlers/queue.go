@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 	goredis "github.com/redis/go-redis/v9"
@@ -43,20 +44,29 @@ func JoinQueue(c *fiber.Ctx) error {
 			"message": "Player is on cooldown",
 			"data": fiber.Map{
 				"cooldownRemaining": remaining,
+				// absolute timestamp so the frontend can derive remaining time fresh
+				// instead of decrementing a local counter that stops on unmount/refresh
+				"cooldownExpiresAt": time.Now().Unix() + int64(remaining),
 			},
 		})
 	}
 
-	// 3b. reject if already searching in ANY queue — without this, a player could
-	// queue for 1v1/500, then queue for 1v1/1250 or 2v2 while still searching the
-	// first one, and end up with two live queue entries and two possible
-	// simultaneous MATCH_FOUND events with no clean way to reconcile them
-	if existingQueue, qErr := services.GetUserQueue(userID); qErr == nil && existingQueue != "" {
-		return c.Status(400).JSON(fiber.Map{
-			"success": false,
-			"message": "You're already searching for a match.",
-			"data":    fiber.Map{"reason": "already_in_queue"},
-		})
+	// 3b. reject if already searching in ANY queue — but verify the index is
+	// actually still backed by real membership first. A stale index (left
+	// over from a missed cleanup path, or manual data surgery) shouldn't
+	// permanently block someone from ever queueing again — self-heal instead.
+	if existingQueueInfo, qErr := services.GetUserQueue(userID); qErr == nil && existingQueueInfo != "" {
+		format, stake, _ := services.ParseQueueInfo(existingQueueInfo)
+		stillMember, memErr := services.IsUserInQueue(format, stake, userID)
+		if memErr == nil && stillMember {
+			return c.Status(400).JSON(fiber.Map{
+				"success": false,
+				"message": "You're already searching for a match.",
+				"data":    fiber.Map{"reason": "already_in_queue"},
+			})
+		}
+		// index says queued, but membership set disagrees — stale, clear it and continue
+		services.ClearUserQueue(userID)
 	} else if qErr != nil && !errors.Is(qErr, goredis.Nil) {
 		return c.Status(500).JSON(fiber.Map{
 			"success": false,
@@ -64,15 +74,21 @@ func JoinQueue(c *fiber.Ctx) error {
 		})
 	}
 
-	// 3c. reject if already sitting in an active match awaiting confirmation —
-	// same reasoning, a player shouldn't be able to open a second match while
-	// one is still pending
-	if existingMatch, mErr := services.GetUserMatch(userID); mErr == nil && existingMatch != "" {
-		return c.Status(400).JSON(fiber.Map{
-			"success": false,
-			"message": "You already have a match awaiting confirmation.",
-			"data":    fiber.Map{"reason": "already_in_match"},
-		})
+	// 3c. reject if already in an active match — same self-healing reasoning.
+	// This is the exact gap exposed by deleting a match key directly in Redis:
+	// the index survived even though the match object was gone, permanently
+	// blocking new joins with "already have a match" for no real reason.
+	if existingMatchID, mErr := services.GetUserMatch(userID); mErr == nil && existingMatchID != "" {
+		match, getErr := services.GetMatch(existingMatchID)
+		if getErr == nil && match != nil && match.Status != "expired" {
+			return c.Status(400).JSON(fiber.Map{
+				"success": false,
+				"message": "You already have a match awaiting confirmation.",
+				"data":    fiber.Map{"reason": "already_in_match"},
+			})
+		}
+		// match doesn't exist anymore, or is expired — stale index, clear and continue
+		services.ClearUserMatch(userID)
 	} else if mErr != nil && !errors.Is(mErr, goredis.Nil) {
 		return c.Status(500).JSON(fiber.Map{
 			"success": false,
@@ -105,20 +121,20 @@ func JoinQueue(c *fiber.Ctx) error {
 		}
 
 		// 4c. establish presence RIGHT NOW, server-side, the moment a join succeeds —
-		// this is the actual fix for the "second player can't match until they
-		// leave and rejoin" bug. Previously presence only existed once the
-		// frontend's heartbeat loop fired its first ping, which only starts
-		// AFTER this join request resolves. If a second player joined during
-		// that gap, MatchPlayers' ghost-check found no presence key for the
-		// first player and silently wiped them from the queue entirely,
-		// mistaking "hasn't heartbeat yet" for "already gone."
+		// closes the race where a brand-new joiner has no presence key yet because
+		// the frontend's heartbeat hasn't fired its first ping, which was causing
+		// MatchPlayers to wrongly ghost-evict them.
 		if err := services.RefreshPresence(userID); err != nil {
 			log.Printf("failed to establish presence on join for %s: %v", userID, err)
 		}
 	}
 
 	// 5. Index the player's active queue for session recovery.
-	if err := services.SetUserQueue(userID, req.Format, req.Stake); err != nil {
+// SetUserQueue now returns the joinedAt it stamped — surfaced in the
+	// response below so the frontend can run an accurate elapsed timer and
+	// 3-minute "still searching?" check from the real join moment
+	joinedAt, err := services.SetUserQueue(userID, req.Format, req.Stake)
+	if err != nil {
 		return c.Status(500).JSON(fiber.Map{
 			"success": false,
 			"message": "Failed to save queue state",
@@ -169,6 +185,7 @@ func JoinQueue(c *fiber.Ctx) error {
 			"queueSize":     queueSize,
 			"match":         matchResponse,
 			"estimatedWait": estimatedWait,
+			"joinedAt":      joinedAt,
 		},
 	})
 }
