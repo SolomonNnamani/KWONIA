@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 body {
-  font-family: "Poppins", sans-serif;
+  font-family: var(--font-rajdhani), sans-serif;
 }
 
 h1,
@@ -10,11 +10,20 @@ h3,
 h4,
 h5,
 h6 {
-  font-family: "Commissioner", sans-serif;
+  font-family: var(--font-epilogue), sans-serif;
 }
 
 button {
-  font-family: "Work Sans", sans-serif;
+  font-family: var(--font-work-sans), sans-serif;
+}
+
+.timer {
+  font-family: var(--font-orbitron), sans-serif;
+}
+
+.poppins {
+  
+  font-family: var(--font-poppins), sans-serif;
 }
 
 /**For dark mode*/

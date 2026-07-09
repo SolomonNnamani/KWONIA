@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import "./globals.css";
 import { Toaster } from "sonner"
-import { Poppins, Epilogue, Work_Sans } from "next/font/google"
+import { Poppins, Epilogue, Work_Sans, Orbitron, Rajdhani } from "next/font/google"
 
 
 export const metadata: Metadata = {
@@ -28,13 +28,24 @@ const workSans = Work_Sans({
   weight: ["500", "600", "700"]
 })
 
+const orbitron = Orbitron({
+  subsets: ["latin"],
+  variable: "--font-orbitron",
+  weight: ["400","500", "600", "700","900"]
+})
+const rajdhani = Rajdhani({
+  subsets: ["latin"],
+  variable: "--font-rajdhani",
+  weight: ["300","400","500", "600", "700"]
+})
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`dar ${poppins.variable} ${epilogue.variable} ${workSans.variable}`}>
+    <html lang="en" className={`dark ${poppins.variable} ${epilogue.variable} ${workSans.variable} ${orbitron.variable} ${rajdhani.variable}`}>
       <body className=" overflow-hidden dark:bg-[#0B1120] dark:text-white ">{children}
        <Toaster
   position="top-center"
