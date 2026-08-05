@@ -347,10 +347,8 @@ function SidebarContent({
       {/* Premium CTA - always pinned at bottom */}
       {!collapsed && !user.isPremium && (
         <div
-          className="mx-3 mb-3 mt-2  rounded-xl px-3 py-2.5 relative overflow-hidden shrink-0"
-          style={{
-            background: "linear-gradient(135deg, #6C22D4 0%, #40008c 100%)",
-          }}
+          className="mx-3 mb-3 mt-2  rounded-xl px-3 py-2.5 relative overflow-hidden shrink-0 bg-amber-300/50" 
+         
         >
           <FaCrown className="absolute -right-1 -top-1 text-4xl text-white/10" />
           <div className="flex items-center gap-2 mb-1.5">

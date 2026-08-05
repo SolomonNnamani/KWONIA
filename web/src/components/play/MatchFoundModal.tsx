@@ -6,6 +6,47 @@ import { useQueueStore } from "@/store/play/queueStore";
 import api from "@/lib/axios";
 import { useUserStore } from "@/store/useUserStore";
 import { FaUser } from "react-icons/fa";
+import type { MatchResponse } from "@/store/play/types";
+
+const DEBUG_MATCH_MODAL = false;
+const DEBUG_MATCH_STATE: MatchResponse["status"] = "waiting_confirmation";
+
+const debugMatch: MatchResponse = {
+  id: "debug-match-found-modal",
+  status: DEBUG_MATCH_STATE,
+  createdAt: Math.floor(Date.now() / 1000),
+  expiresAt: Math.floor(Date.now() / 1000) + 30,
+  format: "1v1",
+  stake: 1250,
+  player1Accepted: false,
+  player2Accepted: false,
+  player1: {
+    id: "debug-player-one",
+    username: "Shelby",
+    avatarUrl: null,
+    level: 24,
+    rank: "CHALLENGER",
+    currentGK: 6473,
+    winStreak: 4,
+    totalMatches: 186,
+    wins: 121,
+    losses: 65,
+    winRate: 65,
+  },
+  player2: {
+    id: "debug-player-two",
+    username: "KnowledgeKing",
+    avatarUrl: null,
+    level: 28,
+    rank: "ELITE",
+    currentGK: 8920,
+    winStreak: 7,
+    totalMatches: 244,
+    wins: 169,
+    losses: 75,
+    winRate: 69,
+  },
+};
 
 function AvatarFallback() {
   return (
@@ -24,20 +65,21 @@ export default function MatchFoundModal() {
   const [isEntering, setIsEntering] = useState(false);
   const myUserId = useUserStore((state) => state.id);
   const { currentMatch, setCurrentMatch } = useQueueStore();
+  const match = DEBUG_MATCH_MODAL ? debugMatch : currentMatch;
 
-  const status = currentMatch?.status;
+  const status = match?.status;
   const matchConfirmed = status === "confirmed";
   const matchExpired = status === "expired";
-  const player1Accepted = currentMatch?.player1Accepted;
-  const player2Accepted = currentMatch?.player2Accepted;
+  const player1Accepted = match?.player1Accepted;
+  const player2Accepted = match?.player2Accepted;
 
   // player1/player2 are now full MatchPlayer objects ({id, username, ...}),
   // not raw ID strings — comparing the whole object against myUserId was
   // always false and silently made every player think they were player2
-  const iAmPlayer1 = currentMatch?.player1?.id === myUserId;
+  const iAmPlayer1 = DEBUG_MATCH_MODAL || match?.player1?.id === myUserId;
 
-  const myPlayer = iAmPlayer1 ? currentMatch?.player1 : currentMatch?.player2;
-  const opponentPlayer = iAmPlayer1 ? currentMatch?.player2 : currentMatch?.player1;
+  const myPlayer = iAmPlayer1 ? match?.player1 : match?.player2;
+  const opponentPlayer = iAmPlayer1 ? match?.player2 : match?.player1;
 
   const iAccepted = iAmPlayer1 ? player1Accepted : player2Accepted;
   const opponentAccepted = iAmPlayer1 ? player2Accepted : player1Accepted;
@@ -50,13 +92,13 @@ export default function MatchFoundModal() {
   // backend already; this just makes the frontend stop pretending it's
   // still counting down toward something that already resolved).
   useEffect(() => {
-    if (!currentMatch) return;
-    if (currentMatch.status !== "waiting_confirmation") return;
+    if (!match) return;
+    if (match.status !== "waiting_confirmation") return;
 
     const updateCountdown = () => {
       const seconds = Math.max(
         0,
-        Math.ceil((currentMatch.expiresAt * 1000 - Date.now()) / 1000),
+        Math.ceil((match.expiresAt * 1000 - Date.now()) / 1000),
       );
       setCountdown(seconds);
     };
@@ -64,7 +106,7 @@ export default function MatchFoundModal() {
     updateCountdown();
     const interval = setInterval(updateCountdown, 1000);
     return () => clearInterval(interval);
-  }, [currentMatch]);
+  }, [match]);
 
   // clears the modal after confirmed/expired states have had a moment to display
   useEffect(() => {
@@ -107,7 +149,7 @@ export default function MatchFoundModal() {
     setIsEntering(false);
   }, [currentMatch?.id]);
 
-  if (!currentMatch) return null;
+  if (!match) return null;
 
   return (
     <AnimatePresence>
