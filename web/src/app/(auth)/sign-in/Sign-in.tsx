@@ -33,7 +33,9 @@ export default function SignIn() {
   });
   const router = useRouter();
   const searchParams = useSearchParams()
-  const setUser = useUserStore((state) => state.setUser); 
+  const setUser = useUserStore((state) => state.setUser);
+  
+  
 
   useEffect(() => {
   const error = searchParams.get("error")

@@ -273,7 +273,7 @@ func SignIn(c *fiber.Ctx) error {
 		})
 	}
 
-	isProduction := config.GetEnv("APP_ENV") == "production"
+	isProduction :=true //config.GetEnv("APP_ENV") == "production"
 
 	//9. Set HttpOnly Cookies
 	c.Cookie(&fiber.Cookie{
@@ -281,7 +281,7 @@ func SignIn(c *fiber.Ctx) error {
 		Value:    accessToken,
 		HTTPOnly: true,
 		Secure:   isProduction, // set to true in production
-		SameSite: "Strict",
+		SameSite: "None",
 		MaxAge:   15 * 60, // 15 minutes in seconds
 	})
 
@@ -290,7 +290,7 @@ func SignIn(c *fiber.Ctx) error {
 		Value:    refreshToken,
 		HTTPOnly: true,
 		Secure:   isProduction, // set to true in production
-		SameSite: "Strict",
+		SameSite: "None",
 		MaxAge:   30 * 24 * 60 * 60, // 30 days in seconds
 
 	})

@@ -1,36 +1,41 @@
-import { NextRequest, NextResponse } from "next/server"
+import { NextRequest, NextResponse } from "next/server";
 
 const publicRoutes = [
+  "/",
   "/sign-in",
   "/sign-up",
   "/otp-verify",
   "/forgot-password",
   "/reset-password",
-  "/choose-username"
-]
+];
+
+function isPublicRoute(pathname: string) {
+  if (pathname === "/") {
+    return true;
+  }
+
+  return publicRoutes.some((route) => pathname.startsWith(route));
+}
 
 export function middleware(request: NextRequest) {
-  const { pathname } = request.nextUrl
-  const accessToken = request.cookies.get("access_token")?.value
-  const refreshToken = request.cookies.get("refresh_token")?.value
+  const { pathname } = request.nextUrl;
 
-  const isPublicRoute = publicRoutes.some(route => pathname.startsWith(route))
+  const accessToken = request.cookies.get("access_token")?.value;
+  const refreshToken = request.cookies.get("refresh_token")?.value;
 
-  // logged in user trying to access auth pages
-  if (isPublicRoute && (accessToken || refreshToken)) {
-    return NextResponse.redirect(new URL("/home", request.url))
+  const publicRoute = isPublicRoute(pathname);
+
+  // Logged-out user trying to access a protected page
+  if (!publicRoute && !accessToken && !refreshToken) {
+    return NextResponse.redirect(new URL("/sign-in", request.url));
   }
 
-  // logged out user trying to access protected pages
-  if (!isPublicRoute && !accessToken && !refreshToken) {
-    return NextResponse.redirect(new URL("/sign-in", request.url))
-  }
-
-  return NextResponse.next()
+  // Public routes are accessible regardless of authentication state.
+  return NextResponse.next();
 }
 
 export const config = {
   matcher: [
     "/((?!api|_next/static|_next/image|favicon.ico|public).*)",
   ],
-}
+};
