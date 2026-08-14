@@ -29,7 +29,7 @@ func googleOAuthConfig() *oauth2.Config {
 	return &oauth2.Config{
 		ClientID:     config.GetEnv("GOOGLE_CLIENT_ID"),
 		ClientSecret: config.GetEnv("GOOGLE_CLIENT_SECRET"),
-		RedirectURL:  config.GetEnv("GOOGLE_REDIRECT_URL"),
+		RedirectURL:  config.GetEnv("BACKEND_URL") + "/api/auth/google/callback",
 		Scopes: []string{
 			"https://www.googleapis.com/auth/userinfo.email",
 			"https://www.googleapis.com/auth/userinfo.profile",

@@ -17,7 +17,11 @@ api.interceptors.response.use(
     const original = error.config;
 
     // if 401 and we haven't retried yet
-    if (error.response?.status === 401 && !original._retry) {
+    if (
+  error.response?.status === 401 &&
+  !original._retry &&
+  !original.url?.includes("/api/auth/me")
+)  {
       original._retry = true;
 
       try {

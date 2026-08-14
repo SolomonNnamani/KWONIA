@@ -165,7 +165,7 @@ func VerifyOTP(c *fiber.Ctx) error {
 		Value:    accessToken,
 		HTTPOnly: true,
 		Secure:   isProduction,
-		SameSite: "Strict",
+		SameSite: "None",
 		MaxAge:   15 * 60,
 	})
 
@@ -174,7 +174,7 @@ func VerifyOTP(c *fiber.Ctx) error {
 		Value:    refreshToken,
 		HTTPOnly: true,
 		Secure:   isProduction,
-		SameSite: "Strict",
+		SameSite: "None",
 		MaxAge:   30 * 24 * 60 * 60,
 	})
 

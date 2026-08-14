@@ -73,6 +73,7 @@ export default function SignUp() {
   const router = useRouter();
   const searchParams = useSearchParams()
 
+  
   useEffect(() => {
   const error = searchParams.get("error")
   if (error === "email_exists") {

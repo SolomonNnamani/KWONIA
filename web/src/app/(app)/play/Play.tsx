@@ -23,7 +23,9 @@ export default function Play() {
   // block picking a new format while already searching or holding a match —
   // backend rejects this too, this just makes the reason visible upfront
   // instead of the player discovering it via a failed click
-  const alreadyBusy = useQueueStore((state) => state.queueActive || !!state.currentMatch);
+  const alreadyBusy = useQueueStore(
+    (state) => state.queueActive || !!state.currentMatch,
+  );
 
   // WS connect/disconnect + message handler wiring moved to AuthInitializer —
   // this component used to open/close the socket itself, which meant a player
@@ -76,7 +78,8 @@ export default function Play() {
       {/* Format Cards */}
       {alreadyBusy && (
         <p className="mb-4 text-xs font-medium text-amber-500 dark:text-amber-400">
-          You're already searching or in a match — leave your current queue to pick a new format.
+          You're already searching or in a match — leave your current queue to
+          pick a new format.
         </p>
       )}
       <div className="flex flex-col gap-4 md:flex-row">
