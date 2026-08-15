@@ -378,7 +378,7 @@ func RefreshToken(c *fiber.Ctx) error {
 		Value:    accessToken,
 		HTTPOnly: true,
 		Secure:   isProduction,
-		SameSite: "Strict",
+		SameSite: "None",
 		MaxAge:   15 * 60,
 	})
 	c.Cookie(&fiber.Cookie{
@@ -386,7 +386,7 @@ func RefreshToken(c *fiber.Ctx) error {
 		Value:    newRefreshToken,
 		HTTPOnly: true,
 		Secure:   isProduction,
-		SameSite: "Strict",
+		SameSite: "None",
 		MaxAge:   30 * 24 * 60 * 60,
 	})
 
