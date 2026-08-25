@@ -282,6 +282,7 @@ func SignIn(c *fiber.Ctx) error {
 		HTTPOnly: true,
 		Secure:   isProduction, // set to true in production
 		SameSite: "None",
+		 Path:     "/",
 		MaxAge:   15 * 60, // 15 minutes in seconds
 	})
 
@@ -291,6 +292,7 @@ func SignIn(c *fiber.Ctx) error {
 		HTTPOnly: true,
 		Secure:   isProduction, // set to true in production
 		SameSite: "None",
+		Path:     "/",
 		MaxAge:   30 * 24 * 60 * 60, // 30 days in seconds
 
 	})
@@ -379,6 +381,7 @@ func RefreshToken(c *fiber.Ctx) error {
 		HTTPOnly: true,
 		Secure:   isProduction,
 		SameSite: "None",
+		Path:     "/",
 		MaxAge:   15 * 60,
 	})
 	c.Cookie(&fiber.Cookie{
@@ -387,6 +390,7 @@ func RefreshToken(c *fiber.Ctx) error {
 		HTTPOnly: true,
 		Secure:   isProduction,
 		SameSite: "None",
+		Path:     "/",
 		MaxAge:   30 * 24 * 60 * 60,
 	})
 
