@@ -53,7 +53,8 @@ api.interceptors.response.use(
   alert(
     `[AUTH DEBUG] Refresh failed.\n` +
     `Original: ${original.url}\n` +
-    `Refresh status: ${refreshError?.response?.status ?? "network/error"}`
+   `Refresh status: ${refreshError?.response?.status ?? "network/error"}\n` +
+`Message: ${refreshError?.response?.data?.message ?? "No message"}`
   );
 
         window.location.href = "/sign-in";
