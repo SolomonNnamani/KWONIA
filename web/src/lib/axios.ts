@@ -17,17 +17,19 @@ api.interceptors.response.use(
     const original = error.config;
 
     // if 401 and we haven't retried yet
-    if (
+ if (
   error.response?.status === 401 &&
   !original._retry &&
   !original.url?.includes("/api/auth/me")
-)  {
+) {
+  console.log("[AUTH DEBUG] 401 from:", original.url);
       original._retry = true;
 
       try {
         //3. if a refresh is already running, reuse it instead of starting a new one
 
         if (!refreshPromise) {
+          console.log("[AUTH DEBUG] Starting refresh request");
           refreshPromise = axios
             .post(
               `${process.env.NEXT_PUBLIC_API_URL}/api/auth/refresh`,
@@ -41,10 +43,19 @@ api.interceptors.response.use(
         }
 
         await refreshPromise;
+        console.log("[AUTH DEBUG] Refresh succeeded");
         //5. Retry the original request now that a new access token is set
         return api(original);
-      } catch {
+      } catch(refreshError:any) {
         // 6. Refresh itself failed — refresh token is dead, force re-login
+           console.error("[AUTH DEBUG] Refresh FAILED:", refreshError);
+
+  alert(
+    `[AUTH DEBUG] Refresh failed.\n` +
+    `Original: ${original.url}\n` +
+    `Refresh status: ${refreshError?.response?.status ?? "network/error"}`
+  );
+
         window.location.href = "/sign-in";
       }
     }
